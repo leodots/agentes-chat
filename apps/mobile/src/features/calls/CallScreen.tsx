@@ -1,5 +1,4 @@
 import { useChannelMembers, useChannels, useStageLinger } from "@agenteschat/client";
-import { CALL_AI_ICON, callAiShort } from "@agenteschat/client/lib/call-ai";
 import { captionWaiting } from "@agenteschat/client/lib/call-faces";
 import { fitSquares, raisedHands, screenOrder } from "@agenteschat/client/lib/call-grid";
 import { callInvitees, type InviteBusy } from "@agenteschat/client/lib/call-invite";
@@ -37,7 +36,6 @@ import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { usePickerShown } from "../shared/sheet-up";
-import { CallAiCard, useCallAiBefore } from "./CallAi";
 import { CallWorkView, useStageWork } from "./CallWork";
 import { useCallPlace, useJoinCall, useStartCall } from "./entry";
 import {
@@ -344,7 +342,6 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
   useRecordingJoinNotice(session, call);
   const recording = liveRecordingOf(call);
   const [box, setBox] = useState({ width: 0, height: 0 });
-  const cantAnswer = useCallAiBefore();
   const [tipFor, setTipFor] = useState<string | null>(null);
   const tiles = useMemo(() => tilesOf(call, session.members, meId), [call, session.members, meId]);
   // Shared offices on camera: rebuilt only when a walk, a room or who speaks changes, not on every face event.
@@ -456,7 +453,7 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       ...choices.agents.map((a) => ({
         key: `agent:${a.id}`,
         label: a.name,
-        ...(cantAnswer(a.id) || a.role.trim() ? { sub: cantAnswer(a.id) ?? a.role.trim() } : {}),
+        ...(a.role.trim() ? { sub: a.role.trim() } : {}),
         leading: { kind: "agent" as const, agentId: a.id },
         section: t("call.inviteAgents"),
       })),
@@ -497,11 +494,6 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
     const failed = (error: unknown) => toast({ title: errorText(t, error, i18n.language), icon: "x" });
     const may = { talk: dir.anyAgent(tile.id)?.canTalk !== false, manage: can(org, "manage_members") };
     const offer: Record<TileAction, Parameters<typeof showActionSheet>[1][number]> = {
-      why: {
-        label: tile.ai ? callAiShort(t, tile.ai, i18n.language) : "",
-        icon: tile.ai ? CALL_AI_ICON[tile.ai.code] : "info",
-        onPress: () => setTipFor(tile.id),
-      },
       hand: {
         label: handUp ? t("call.tile.lowerHand") : t("call.raiseHand"),
         icon: "hand",
@@ -556,7 +548,7 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       const place = key.startsWith("hand:") ? hands.indexOf(tile.identity) + 1 : 0;
       const sub = [
         place ? t("call.roster.handPlace", { place }) : null,
-        tile.kind !== "agent" ? null : tile.ai ? callAiShort(t, tile.ai, i18n.language) : t("call.page.agent"),
+        tile.kind === "agent" ? t("call.page.agent") : null,
         tile.muted ? t("call.micOff") : null,
         tile.chip === "reconnecting" ? t("call.reconnecting") : null,
       ]
@@ -660,14 +652,13 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       still={reduced}
       dropped={tile.identity === session.me ? callDropOf(session.status) : undefined}
       silenced={session.silenced.includes(tile.identity)}
-      onWhy={setTipFor}
+      onCapped={setTipFor}
       onMenu={() => tileMenu(tile)}
       onWatch={watch}
       handPlace={hands.indexOf(tile.identity) + 1}
       office={offices.get(tile.identity) ?? null}
     />
   );
-  const tipTile = tipFor ? tiles.find((x) => x.kind === "agent" && x.id === tipFor) : undefined;
   const tipName = tipFor ? (dir.anyAgent(tipFor)?.name ?? "") : "";
   const backOn = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric", timeZone: "UTC" }).format(
     voiceBackOn(new Date()),
@@ -862,9 +853,7 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             })}
           </ScrollView>
         ) : null}
-        {tipFor && tipTile?.ai ? (
-          <CallAiCard agentId={tipFor} ai={tipTile.ai} onClose={() => setTipFor(null)} />
-        ) : tipFor && tipTile?.capped ? (
+        {tipFor ? (
           <View style={[styles.card, { backgroundColor: colors.raised, boxShadow: shadows.e2 }]}>
             <Text variant="title">{t("mobile.phoneCall.capTitle", { name: tipName })}</Text>
             <Text variant="subhead" tone="muted">
