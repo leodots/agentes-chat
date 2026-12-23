@@ -576,8 +576,6 @@ interface RowProps {
   onPress?: () => void;
   /** An × at the row's end that takes it off the list; VoiceOver merges it into the row, so it is the row's action too. */
   remove?: { label: string; onPress: () => void };
-  /** What a swipe on the row does (`SwipeRow` around it): VoiceOver, which can't swipe it, has it as the row's action. */
-  swiped?: { label: string; onPress: () => void };
   /**
    * Buttons at the row's end in place of its value (a cargo's ▲ ▼ while the order changes), each a finger's target;
    * VoiceOver merges them into the row too, as its actions.
@@ -661,7 +659,6 @@ function Row({
   disabled = false,
   onPress,
   remove,
-  swiped,
   buttons,
   media = false,
   tree,
@@ -1131,7 +1128,6 @@ function Row({
     ? []
     : [
         ...(remove ? [{ name: "delete", label: remove.label, run: remove.onPress }] : []),
-        ...(swiped ? [{ name: "swiped", label: swiped.label, run: swiped.onPress }] : []),
         ...(action && !action.disabled
           ? [{ name: "action", label: action.said ?? action.label, run: action.onPress }]
           : []),
@@ -1536,13 +1532,13 @@ const m3 = StyleSheet.create({
   },
   // The "…" button's target around its 24 glyph, likewise into the row's padding.
   menu: { marginVertical: -(TOUCH - BUTTON_GLYPH) / 2 },
-  // Material's title small (14/20 medium), 24 over the group.
-  header: { paddingTop: 24, fontWeight: weights.medium },
+  // Material's title small (14/20 medium, 0.1 apart), 24 over the group.
+  header: { paddingTop: 24, fontWeight: weights.medium, letterSpacing: 0.1 },
   headerRoom: { paddingTop: 24 },
-  headerText: { fontWeight: weights.medium },
+  headerText: { fontWeight: weights.medium, letterSpacing: 0.1 },
   stack: { minHeight: M3_ROW.oneLine },
-  // A field's label over its value: Material's label medium (12/16 medium).
-  fieldLabel: { fontWeight: weights.medium },
+  // A field's label over its value: Material's label medium (12/16 medium, 0.5 apart).
+  fieldLabel: { fontWeight: weights.medium, letterSpacing: 0.5 },
 });
 
 /** A labeled editable value in a grouped form. Longer values have the full row below their label. */

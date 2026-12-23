@@ -9,19 +9,16 @@ import {
   sleepCells,
 } from "@agenteschat/ui/agent/engine";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@agenteschat/ui/sky/avatar";
-import { Canvas, createPicture, Picture, type SkPicture } from "@shopify/react-native-skia";
-import type { TFunction } from "i18next";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Canvas, createPicture, ImageFormat, Picture, Skia, type SkPicture } from "@shopify/react-native-skia";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { drawFace, dropFace, LiveAvatarView, StaticAvatarView } from "@/lib/app-perf";
+import { hasNativeAvatar, StaticAvatarView, storeNativeAvatar } from "@/lib/app-perf";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { frameClock } from "./clock";
-import { drawingNumbers } from "./drawing-numbers";
 import { useFacesAwake, useLivePaused } from "./live";
 import type { AgentLookInput } from "./looks";
-import { keepStill } from "./native-still";
 import {
   type AgentMode,
   agentLayout,
@@ -33,7 +30,7 @@ import {
   STILL_T,
   seedOf,
 } from "./poses";
-import { asCtx, type CompiledOp, compile, RecordingContext } from "./recorder";
+import { asCtx, compile, RecordingContext } from "./recorder";
 import { replay } from "./skia-ctx";
 
 export interface AgentAvatarProps {
@@ -43,10 +40,8 @@ export interface AgentAvatarProps {
   mode?: AgentMode;
   /** false: one still frame (use it in long lists). Default true. */
   live?: boolean;
-  /** The agent's name, for screen readers. None beside words that say who it is: the face is then only a picture. */
+  /** The agent's name, for screen readers. */
   name?: string;
-  /** It stands for who wrote what follows, its name in the words beside it: a screen reader hears that an agent did. */
-  author?: boolean;
   /**
    * The agent standing in its own pixel sky, in a rounded tile (like the web's framed avatar). Default:
    * framed from 20 to 63pt; the tiny faces and the big hero stand on their own.
@@ -175,11 +170,43 @@ function drawSky(rec: RecordingContext, color: AgentLookInput["color"], size: nu
     }
 }
 
-/** The tile's sky by itself. */
-function skyFrame(color: AgentLookInput["color"], size: number, dark: boolean): CompiledOp[] {
-  const rec = new RecordingContext();
-  drawSky(rec, color, size, dark);
-  return compile(rec.commands);
+/**
+ * Rasterizes a still avatar once on a CPU Skia surface and hands the PNG bytes to native memory so every
+ * static row renders a plain native image view instead of allocating a GPU Canvas / Metal layer per row.
+ */
+function ensureNativeAvatar(
+  key: string,
+  size: number,
+  px: number,
+  tile: boolean,
+  color: AgentLookInput["color"],
+  dark: boolean,
+  makeFrame: () => ReturnType<typeof agentFrame>,
+): boolean {
+  if (hasNativeAvatar(key)) return true;
+  const w = Math.max(1, Math.round(size * px));
+  const surface = Skia.Surface.Make(w, w);
+  if (!surface) return false;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.scale(px, px);
+    if (tile) {
+      const rec = new RecordingContext();
+      drawSky(rec, color, size, dark);
+      replay(canvas, compile(rec.commands));
+    }
+    replay(canvas, makeFrame());
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      const bytes = image.encodeToBytes(ImageFormat.PNG);
+      return bytes.length > 0 && storeNativeAvatar(key, bytes, px);
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    surface.dispose();
+  }
 }
 
 /**
@@ -196,9 +223,7 @@ const stills = new Map<string, SkPicture>();
  */
 const FRAMES_KEPT = 48;
 const frames = new Map<string, SkPicture>();
-/** The same on Android, where a frame is its numbers (`drawFace`). */
-const frameNumbers = new Map<string, Float32Array>();
-function kept<T>(map: Map<string, T>, key: string, make: () => T, max = KEPT): T {
+function kept(map: Map<string, SkPicture>, key: string, make: () => SkPicture, max = KEPT): SkPicture {
   const hit = map.get(key);
   if (hit) {
     map.delete(key);
@@ -213,28 +238,6 @@ function kept<T>(map: Map<string, T>, key: string, make: () => T, max = KEPT): T
 }
 
 /**
- * What a face says to a screen reader: who it is, that an agent wrote what stands beside it (`author`), or nothing. A
- * row is read by the words in it, and every face with no name put "Agent" before them.
- */
-function faceSpoken(tr: TFunction, mode: AgentMode, name: string | undefined, author: boolean) {
-  const label = name
-    ? tr(mode === "run" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
-    : author
-      ? tr("mobile.a11y.agentPlain")
-      : null;
-  return label
-    ? ({ accessible: true, accessibilityRole: "image", accessibilityLabel: label } as const)
-    : ({
-        accessible: false,
-        accessibilityElementsHidden: true,
-        importantForAccessibility: "no-hide-descendants",
-      } as const);
-}
-
-/** A face's still as a native image (`keepStill`): its key, from what shapes it. */
-const nativeKeyOf = (tile: boolean, faceKey: string) => `${tile ? "t" : "p"}|${faceKey}`;
-
-/**
  * Fast path for `live={false}` avatars (every chat message row, portrait, and off-top list row): skips
  * frame-clock subscriptions, Reanimated shared values, and per-row GPU Skia Canvases by blitting a once-rasterized
  * image through `StaticAvatarView`, falling back to a cached still `SkPicture` when the native view is absent.
@@ -244,7 +247,6 @@ function StaticAgentAvatar({
   size,
   mode = "idle",
   name,
-  author = false,
   framed,
   portrait = false,
   expression,
@@ -280,7 +282,7 @@ function StaticAgentAvatar({
     bodyless,
     px,
   ].join("|");
-  const nativeKey = nativeKeyOf(tile, faceKey);
+  const nativeKey = `${tile ? "t" : "p"}|${faceKey}`;
   const makeFrame = useCallback(
     () =>
       agentFrame(
@@ -299,15 +301,15 @@ function StaticAgentAvatar({
   );
   const nativeReady = useMemo(() => {
     if (!StaticAvatarView) return false;
-    return keepStill(nativeKey, size, size, px, () =>
-      tile ? [...skyFrame(color, size, dark), ...makeFrame()] : makeFrame(),
-    );
+    return ensureNativeAvatar(nativeKey, size, px, tile, color, dark, makeFrame);
   }, [nativeKey, size, px, tile, color, dark, makeFrame]);
   const fallback = useMemo(() => {
     if (nativeReady) return null;
     const sky = tile
       ? kept(skies, `${drawn}|${size}|${dark}`, () => {
-          const ops = skyFrame(color, size, dark);
+          const rec = new RecordingContext();
+          drawSky(rec, color, size, dark);
+          const ops = compile(rec.commands);
           return createPicture((canvas) => replay(canvas, ops), { width: size, height: size });
         })
       : null;
@@ -317,10 +319,14 @@ function StaticAgentAvatar({
     });
     return { sky, pic };
   }, [nativeReady, tile, drawn, size, dark, color, faceKey, makeFrame]);
-  const spoken = faceSpoken(tr, mode, name, author);
+  const label = name
+    ? tr(mode === "run" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
+    : tr("mobile.a11y.agentPlain");
   return (
     <View
-      {...spoken}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
       style={[
         { width: size, height: size },
         tile && {
@@ -343,14 +349,12 @@ function StaticAgentAvatar({
   );
 }
 
-/** What a living face is, whatever shows it: how it looks, whether it moves now, and its frame at a moment. */
-function useLivingFace({
+function LiveAgentAvatar({
   agent,
   size,
   mode = "idle",
   live = true,
   name,
-  author = false,
   framed,
   portrait = false,
   expression,
@@ -380,8 +384,15 @@ function useLivingFace({
   // By the colors it resolves to: `sky` follows the workspace's accent.
   const drawn = drawnKey(color);
   // The sky never moves: drawn once per color, size and theme (`drawn`: what `color` draws as now), under every frame.
-  const skyKey = tile ? `${drawn}|${size}|${dark}` : null;
-  const skyAt = useCallback(() => skyFrame(color, size, dark), [color, size, dark]);
+  const sky = useMemo(() => {
+    if (!tile) return null;
+    return kept(skies, `${drawn}|${size}|${dark}`, () => {
+      const rec = new RecordingContext();
+      drawSky(rec, color, size, dark);
+      const ops = compile(rec.commands);
+      return createPicture((canvas) => replay(canvas, ops), { width: size, height: size });
+    });
+  }, [color, drawn, size, dark, tile]);
   // Each new `nodKey` plays one nod from this moment on the clock.
   const nodRef = useRef({ key: nodKey, at: Number.NEGATIVE_INFINITY, amp: nodAmp });
   if (nodKey !== nodRef.current.key) nodRef.current = { key: nodKey, at: frameClock.time(), amp: nodAmp };
@@ -390,9 +401,9 @@ function useLivingFace({
   const nodSize = nod?.amp ?? 0;
   // Drawn in the screen's pixels, as the web draws its canvas (see `agentFrame`).
   const px = PixelRatio.get();
-  const frameAt = useCallback(
-    (t: number) =>
-      agentFrame(
+  const draw = useCallback(
+    (t: number) => {
+      const frame = agentFrame(
         { color, eyes, accessory },
         size,
         mode,
@@ -403,7 +414,9 @@ function useLivingFace({
         expression,
         onDark,
         { gaze, bodyless, sky: false, px, nod: nodSize ? { at: nodAt, amp: nodSize } : undefined },
-      ),
+      );
+      return createPicture((canvas) => replay(canvas, frame), { width: size, height: size });
+    },
     [
       color,
       eyes,
@@ -425,7 +438,7 @@ function useLivingFace({
     ],
   );
   // What shapes the face but the moment: its still frame, and each living frame with the moment.
-  const shape = [
+  const faceKey = [
     drawn,
     eyes,
     accessory ?? "",
@@ -441,52 +454,10 @@ function useLivingFace({
     gaze ?? "",
     bodyless,
     px,
+    nodAt,
   ].join("|");
-  const faceKey = `${shape}|${nodAt}`;
-  // Its still as a native image, the same picture as the still face of that look elsewhere.
-  const stillKey = nativeKeyOf(tile, shape);
-  const keepNative = useCallback(
-    () =>
-      StaticAvatarView !== null &&
-      keepStill(stillKey, size, size, px, () => (tile ? [...skyAt(), ...frameAt(STILL_T)] : frameAt(STILL_T))),
-    [stillKey, size, px, tile, skyAt, frameAt],
-  );
-  const box = [
-    { width: size, height: size },
-    tile && {
-      borderRadius: radius ?? size * 0.3,
-      overflow: "hidden" as const,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line,
-    },
-  ];
-  const spoken = faceSpoken(tr, mode, name, author);
-  return { size, px, running, atWork, skyKey, skyAt, frameAt, faceKey, stillKey, keepNative, box, spoken };
-}
-
-/** A living agent on a Skia canvas. */
-function CanvasLiveAvatar(props: AgentAvatarProps) {
-  const face = useLivingFace(props);
-  const { size, running, atWork, skyKey, skyAt, frameAt, faceKey, stillKey, keepNative } = face;
-  const sky = useMemo(() => {
-    if (skyKey === null) return null;
-    return kept(skies, skyKey, () => {
-      const ops = skyAt();
-      return createPicture((canvas) => replay(canvas, ops), { width: size, height: size });
-    });
-  }, [skyKey, skyAt, size]);
-  const draw = useCallback(
-    (t: number) => {
-      const frame = frameAt(t);
-      return createPicture((canvas) => replay(canvas, frame), { width: size, height: size });
-    },
-    [frameAt, size],
-  );
   // A still face is the same picture wherever it shows: kept, never recorded again on the next mount.
   const still = useMemo(() => kept(stills, faceKey, () => draw(STILL_T)), [faceKey, draw]);
-  // In a tile, its still stands under the living one. A canvas draws nothing until its surface is up: the face was a
-  // hole for a moment as its screen came in and as a row's face started living.
-  const behind = useMemo(() => skyKey !== null && keepNative(), [skyKey, keepNative]);
   // A living face's frame, put on its canvas by the clock with no render of its own (25 a second, several faces on
   // a screen): the frame is recorded, or taken from another face of the same agent at the same moment, and handed to
   // Skia as a value.
@@ -508,11 +479,24 @@ function CanvasLiveAvatar(props: AgentAvatarProps) {
     firstAt.current = null;
     return frameClock.subscribe(show, atWork);
   }, [running, atWork, faceKey, draw, moving]);
+  const label = name
+    ? tr(mode === "run" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
+    : tr("mobile.a11y.agentPlain");
   return (
-    <View {...face.spoken} style={face.box}>
-      {behind && StaticAvatarView ? (
-        <StaticAvatarView avatarKey={stillKey} style={[styles.under, { width: size, height: size }]} />
-      ) : null}
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={[
+        { width: size, height: size },
+        tile && {
+          borderRadius: radius ?? size * 0.3,
+          overflow: "hidden",
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.line,
+        },
+      ]}
+    >
       <Canvas style={{ width: size, height: size }}>
         {sky ? <Picture picture={sky} /> : null}
         <Picture picture={running ? moving : still} />
@@ -521,49 +505,15 @@ function CanvasLiveAvatar(props: AgentAvatarProps) {
   );
 }
 
-/** The last number given to a living face (`drawFace`). */
-let lastFace = 0;
-
-/** A living agent in Android's own view (`LiveAvatarView`): its still, and its frames sent there as numbers. */
-function WindowLiveAvatar(props: AgentAvatarProps) {
-  const face = useLivingFace(props);
-  const { size, px, running, atWork, skyKey, skyAt, frameAt, faceKey, stillKey, keepNative } = face;
-  const [id] = useState(() => ++lastFace);
-  useMemo(keepNative, [keepNative]);
-  useLayoutEffect(() => {
-    if (!running) return;
-    // Its sky by itself, for the frames to stand on: kept with the stills, by what draws it.
-    const sky = skyKey === null ? "" : `s|${skyKey}|${px}`;
-    if (sky) keepStill(sky, size, size, px, skyAt);
-    const show = (t: number) => {
-      const frame = () => drawingNumbers(size, size, px, frameAt(t));
-      drawFace(id, sky, kept(frameNumbers, `${faceKey}|${t}`, frame, FRAMES_KEPT));
-    };
-    // The first one is there before the view is: a face mounted moving never shows its still for a frame.
-    if (!frameClock.still) show(frameClock.time());
-    return frameClock.subscribe(show, atWork);
-  }, [id, running, atWork, skyKey, skyAt, size, px, faceKey, frameAt]);
-  useEffect(() => () => dropFace(id), [id]);
-  return (
-    <View {...face.spoken} style={face.box}>
-      {LiveAvatarView ? (
-        <LiveAvatarView face={id} avatarKey={stillKey} living={running} style={{ width: size, height: size }} />
-      ) : null}
-    </View>
-  );
-}
-
-const LiveAgentAvatar = LiveAvatarView ? WindowLiveAvatar : CanvasLiveAvatar;
-
 function AgentAvatarView(props: AgentAvatarProps) {
   if (props.live === false) return <StaticAgentAvatar {...props} />;
   return <LiveAgentAvatar {...props} />;
 }
 
 /**
- * An agent, drawn by the shared engine (`@agenteschat/ui/agent/engine`), on a Skia canvas or, on Android, in a view of
- * the window's own: never any other way. Living agents share one ~25 fps clock; with reduced motion, `live={false}`, an
- * off-screen screen or the app in the background they hold a still frame.
+ * An agent, drawn by the shared engine (`@agenteschat/ui/agent/engine`) on a Skia canvas: never any
+ * other way. Living agents share one ~25 fps clock; with reduced motion, `live={false}`, an off-screen
+ * screen or the app in the background they hold a still frame.
  */
 export const AgentAvatar = memo(
   AgentAvatarView,
@@ -572,7 +522,6 @@ export const AgentAvatar = memo(
     a.mode === b.mode &&
     a.live === b.live &&
     a.name === b.name &&
-    a.author === b.author &&
     a.framed === b.framed &&
     a.portrait === b.portrait &&
     a.expression === b.expression &&
@@ -586,7 +535,3 @@ export const AgentAvatar = memo(
     a.agent.accessory === b.agent.accessory &&
     a.agent.id === b.agent.id,
 );
-
-const styles = StyleSheet.create({
-  under: { position: "absolute", left: 0, top: 0 },
-});

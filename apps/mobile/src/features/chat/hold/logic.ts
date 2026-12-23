@@ -8,11 +8,6 @@ import { type FileRef, mediaViewOf } from "../../files/logic";
 
 /** A finger resting this long on a message lifts it (the row's own press waited as long). */
 export const HOLD_DELAY = 380;
-/** Resting this long, it starts to press the message in: a tap and the start of a scroll never do. */
-export const PRESS_AFTER = 120;
-/** How much shorter a message's longer side gets under the finger, and the smallest a short one goes. */
-const PRESS_BY = 10;
-const PRESS_LEAST = 0.95;
 /**
  * Lifting the finger picks what it is over only once it moved this far after the lift: the menu can open under a
  * finger that never moved, and lifting it there picks nothing.
@@ -25,32 +20,12 @@ export const HOLD_FEWEST = 3;
 /** Taller than this share of the screen, a message is lifted by its start, not whole. */
 export const HOLD_TALL = 1.2;
 
-/**
- * What stands between the menu and the app's screens under it: the iPhone's own material, Android's blur of the
- * screens themselves as they are drawn (from Android 12 on), or a deeper veil alone where a phone has neither. The veil
- * is in the theme's ground: the menu reads over any conversation.
- */
-export type HoldBehind = "material" | "blur" | "veil";
-export const holdBehindOf = (os: string, version: number): HoldBehind =>
-  os === "ios" ? "material" : version >= 31 ? "blur" : "veil";
-export const HOLD_VEIL: Record<HoldBehind, { light: number; dark: number }> = {
-  material: { light: 0.32, dark: 0.38 },
-  blur: { light: 0.32, dark: 0.38 },
-  veil: { light: 0.78, dark: 0.74 },
-};
-/** The screens' blur (in points) once the menu is in, and on its way there. None at all while nothing is held. */
-const HOLD_BLUR = 18;
-export function holdBlurAt(progress: number): { blur: number }[] {
-  "worklet";
-  return progress > 0 ? [{ blur: HOLD_BLUR * Math.min(progress, 1) }] : [];
-}
-
 /** The actions first in the menu, in this order: answering, the album's pictures, then keeping it. */
 const FIRST = ["reply", "album", "save", "thread", "copy", "pin", "resolve", "remind", "mission"];
 /** A message whose pictures are what it holds: its caption's copy and a mission from it wait behind "More". */
 const FIRST_ALBUM = ["reply", "album", "save", "thread", "pin", "resolve", "remind", "copy", "mission"];
 /** What is rarely reached for: behind "More", whatever the room. */
-const LATER = ["select", "report", "link", "dashboard", "agent"];
+const LATER = ["select", "link", "dashboard", "agent"];
 
 export interface HoldMenu<T> {
   /** The menu's groups, a divider between them. */
@@ -151,128 +126,33 @@ export function unionBox(a: HoldBox | null, b: HoldBox | null): HoldBox | null {
   };
 }
 
-/** A message pressed in under the finger: how small it goes, around the point that stays where it is. */
-export interface HoldPress {
-  scale: number;
-  x: number;
-  y: number;
-}
-
-/**
- * How a message gives way under a finger about to lift it: its edges come in by the same few points whatever its size
- * (a short one's by less), around the finger, so the words under it never slide. A finger beside a bubble, on its row's
- * empty part, presses the bubble's nearest edge.
- */
-export function pressOf(message: HoldBox, finger: { x: number; y: number }): HoldPress {
-  return {
-    scale: Math.max(PRESS_LEAST, 1 - PRESS_BY / Math.max(message.width, message.height)),
-    x: Math.min(Math.max(finger.x, message.x), message.x + message.width),
-    y: Math.min(Math.max(finger.y, message.y), message.y + message.height),
-  };
-}
-
-/** How far a view scaled around its own middle moves for the pressed point to stay where it is. */
-export function pressShift(box: HoldBox, press: HoldPress): { x: number; y: number } {
-  return {
-    x: (1 - press.scale) * (press.x - (box.x + box.width / 2)),
-    y: (1 - press.scale) * (press.y - (box.y + box.height / 2)),
-  };
-}
-
-/**
- * A box measured in a row pressed in, as it is at rest. The system measures the row as it is drawn or as it is laid
- * out, by how its moves reach the screen: its width `now` beside the one it had tells which, and by how much. `at` is
- * the pressed point from the row's corner.
- */
-export function atRest(box: HoldBox, now: HoldBox, width: number, at: { x: number; y: number }): HoldBox {
-  const seen = now.width / width;
-  const x = now.x + seen * at.x;
-  const y = now.y + seen * at.y;
-  return {
-    x: x + (box.x - x) / seen,
-    y: y + (box.y - y) / seen,
-    width: box.width / seen,
-    height: box.height / seen,
-  };
-}
-
-/**
- * The ground words with no bubble get as they lift: how far it reaches past them, above and under them, and how far it
- * stays from their row's sides.
- */
-export const HOLD_GROUND = { reach: 12, side: 8, radius: 24 };
-
 export interface HoldLift {
   /** Where its bubble and its files start and end across: the reactions and the menu line up with them. */
   anchor: { left: number; right: number };
-  /** How much of the row is left out of the lifted picture at its start (the face beside someone's bubble) and end. */
-  crop: { start: number; end: number };
-  /** How much of its top is left out: the gap above it, and on a page the line that names who speaks. */
+  /** How much of the row's start is left out of the lifted picture: the face beside someone's bubble. */
+  crop: number;
+  /** How much of the row's top is left out: the gap above it, which only parts it from the message before. */
   top: number;
-  /** How much of that is the line: it stays where it is and fades, as the message leaves it. */
-  head: number;
-  /** How far its ground reaches past it, above and under it. 0: none, its bubble is one. */
-  reach: number;
-}
-
-export interface HoldLiftInput {
-  /** The row where it was drawn. */
-  row: HoldBox;
-  /** Its bubble and its files, where it has them. */
-  content: HoldBox | null;
-  /** The line that names who speaks, over the words on a page. */
-  head: HoldBox | null;
-  /** Its words stand on the page itself, no bubble behind them. */
-  bare: boolean;
-  mine: boolean;
-  /** The gap above it, empty: it only parts it from the message before. */
-  emptyTop: number;
 }
 
 /**
- * What of a held row is lifted: its message (its bubble and its files) without the face beside it, the reactions and
- * the menu lined up with it. Words that stand on the page lift without the line that names who said them, on a ground
- * of their own: over the blurred conversation they would read as part of it. None keeps the empty gap above it, so the
- * reactions sit as close over the message as the menu under it.
+ * What of a held row is lifted: in bubbles, its message (its bubble and its files) without the face beside it, the
+ * reactions and the menu lined up with it; a row of the other looks is the message itself, lifted whole. Neither
+ * keeps the empty gap above it (`emptyTop`), so the reactions sit as close over the message as the menu under it.
  */
-export function holdLiftOf({ row, content, head, bare, mine, emptyTop }: HoldLiftInput): HoldLift {
+export function holdLiftOf(
+  row: HoldBox,
+  content: HoldBox | null,
+  bubbles: boolean,
+  mine: boolean,
+  emptyTop: number,
+): HoldLift {
   const right = row.x + row.width;
-  const most = Math.max(row.height - 1, 0);
-  const gap = Math.min(Math.max(emptyTop, 0), most);
-  if (bare) {
-    const { side, reach } = HOLD_GROUND;
-    const top = Math.min(Math.max(gap, head ? head.y + head.height - row.y : 0), most);
-    return {
-      anchor: { left: row.x + side, right: right - side },
-      crop: { start: side, end: side },
-      top,
-      head: top - gap,
-      reach,
-    };
-  }
-  const whole = { top: gap, head: 0, reach: 0 };
-  if (!content) return { anchor: { left: row.x, right }, crop: { start: 0, end: 0 }, ...whole };
+  const top = Math.min(Math.max(emptyTop, 0), Math.max(row.height - 1, 0));
+  if (!bubbles || !content) return { anchor: { left: row.x, right }, crop: 0, top };
   const left = Math.min(Math.max(content.x, row.x), right);
   const end = Math.min(Math.max(content.x + content.width, left), right);
-  return { anchor: { left, right: end }, crop: { start: mine ? 0 : left - row.x, end: 0 }, ...whole };
-}
-
-/** The line that names who said it, where it is in the row. */
-export const headBox = (row: HoldBox, lift: HoldLift): HoldBox => ({
-  x: row.x,
-  y: row.y + lift.top - lift.head,
-  width: row.width,
-  height: lift.head,
-});
-
-/** The lifted message where its row was: what is left out of the row taken off, its ground's reach put on. */
-export function liftedBox(row: HoldBox, lift: HoldLift): HoldBox {
-  return {
-    x: row.x + lift.crop.start,
-    y: row.y + lift.top - lift.reach,
-    width: row.width - lift.crop.start - lift.crop.end,
-    height: row.height - lift.top + 2 * lift.reach,
-  };
+  return { anchor: { left, right: end }, crop: mine ? 0 : left - row.x, top };
 }
 
 export interface HoldPlaceInput {

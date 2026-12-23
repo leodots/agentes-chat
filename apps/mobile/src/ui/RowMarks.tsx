@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Icon } from "./Icon";
-import { SPACE } from "./rhythm";
 import { useTheme } from "./theme";
 
 const ANDROID = Platform.OS === "android";
@@ -18,14 +17,12 @@ export const ROW_MARK =
 
 /**
  * › at a row's end: it opens a screen. The system's chevron, semibold, in its tertiary gray. Nothing on Android, whose
- * lists never mark a row that goes deeper: the row still opens its screen. `tight` at the end of a pill as wide as its
- * words: the chevron is a third of its box, and the air at its sides read as a wider step there.
+ * lists never mark a row that goes deeper: the row still opens its screen.
  */
-export function Disclosure({ color, tight = false }: { color?: string; tight?: boolean }) {
+export function Disclosure({ color }: { color?: string }) {
   const { colors } = useTheme();
   if (ANDROID) return null;
-  const mark = <Icon name="right" size={ROW_MARK.disclosure} weight="semibold" color={color ?? colors.label3} />;
-  return tight ? <View style={{ marginHorizontal: -SPACE[1] }}>{mark}</View> : mark;
+  return <Icon name="right" size={ROW_MARK.disclosure} weight="semibold" color={color ?? colors.label3} />;
 }
 
 /**

@@ -1,7 +1,6 @@
 import { isSafeId } from "../shared/logic";
 
-/** A conversation's screen in the app's stack (`app/(app)/(main)/chat/[channelId].tsx`), by its name. */
-export const CONVERSATION = "chat/[channelId]";
+const CHAT = "chat/[channelId]";
 
 /**
  * The conversation already supplies its own clear bar. On iOS 26, animating a second
@@ -9,8 +8,13 @@ export const CONVERSATION = "chat/[channelId]";
  * stack's simpler slide for a plain conversation. The stack still owns interactive
  * back, cancellation and the system's reduced-motion transition.
  */
-export function conversationSlide(iosVersion: number, reducedMotion: boolean, params: object | undefined) {
-  if (!(iosVersion >= 26) || reducedMotion || !params) return;
+export function conversationSlide(
+  stack: "main" | "sheet",
+  iosVersion: number,
+  reducedMotion: boolean,
+  params: object | undefined,
+) {
+  if (stack !== "main" || !(iosVersion >= 26) || reducedMotion || !params) return;
   if (!("channelId" in params) || !isSafeId(params.channelId)) return;
   if ("thread" in params || "m" in params || "end" in params || "handoff" in params || "still" in params) return;
   return { animation: "simple_push", animationDuration: 300, fullScreenGestureShadowEnabled: false } as const;
@@ -38,7 +42,7 @@ interface Navigator {
 
 let home: Navigator | undefined;
 
-/** Held only by the focused, single-pane Chats tab. */
+/** Held only by the focused, single-pane Chats tab, never a screen in a sheet. */
 export function holdChatsHome(navigation: Navigator) {
   home = navigation;
   return () => {
@@ -50,7 +54,7 @@ export function holdChatsHome(navigation: Navigator) {
  * A plain conversation from the Chats tab has a known destination in the stack immediately above the
  * tabs. Give that navigator the same action directly on release. A URL would go through the router's
  * queue, another React commit and an effect before it reached this stack. Check the active route again
- * at press time. The caller keeps the link for any other layout, a thread or a native preview.
+ * at press time. The caller keeps the link for any other layout, a sheet, a thread or a native preview.
  */
 export function openFromChatsHome(channelId: string, route?: (reason: string) => void): boolean {
   if (!home?.isFocused() || !isSafeId(channelId)) {
@@ -68,7 +72,7 @@ export function openFromChatsHome(channelId: string, route?: (reason: string) =>
     state.index !== 0 ||
     state.routes.length !== 1 ||
     state.routes[0]?.name !== "(tabs)" ||
-    !state.routeNames.includes(CONVERSATION)
+    !state.routeNames.includes(CHAT)
   ) {
     route?.(
       !stack?.dispatchSync
@@ -82,6 +86,6 @@ export function openFromChatsHome(channelId: string, route?: (reason: string) =>
     return false;
   }
   route?.("direct");
-  stack.dispatchSync({ type: "NAVIGATE", target: state.key, payload: { name: CONVERSATION, params: { channelId } } });
+  stack.dispatchSync({ type: "NAVIGATE", target: state.key, payload: { name: CHAT, params: { channelId } } });
   return true;
 }

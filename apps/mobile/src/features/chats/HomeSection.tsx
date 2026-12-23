@@ -21,7 +21,6 @@ import {
   IconButton,
   type IconName,
   motion,
-  PAGE_X,
   ROOMY_ROW,
   ROW_PRESS_DELAY,
   RowPressable,
@@ -158,22 +157,16 @@ export interface SectionHold {
 }
 
 /**
- * A section of a list: the title (20, semibold: a step over the rows' 17-point names, so a section reads above its
+ * A section of Conversas: the title (20, semibold: a step over the rows' 17-point names, so a section reads above its
  * rows) and a chevron that turns when collapsed; tapping the header collapses or opens it. No count of its rows beside
  * the title (owner's decision: the titles stand alone); closed, an unread count still says what waits in it.
- *
- * In a list of conversations (`roomy`) the title is a quiet word over its rows, on their margins, the chevron right
- * after it: the names are what the list is read by, and a heading a step over them on every group spoke louder than
- * any conversation. What says by itself what it is (the widgets' cards, the favorites' faces) needs no title while it
- * is open (`bare`): one closed before keeps its title, which opens it again.
  */
 export function CollapsibleSection({
   title,
-  roomy = false,
-  bare = false,
   collapsed,
   onToggle,
   menu,
+  picker,
   hold,
   mark,
   kept,
@@ -181,10 +174,6 @@ export function CollapsibleSection({
   children,
 }: {
   title: string;
-  /** A section of a list of conversations (`ROOMY_ROW`): a quiet title on its rows' margins. */
-  roomy?: boolean;
-  /** No title while open: what it holds says what it is. */
-  bare?: boolean;
   /** Closed, what still shows under the header (a sector's live agents and unread channels, ADR 0240). */
   kept?: ReactNode;
   /** Closed, its unread count beside the title; `hot` in red (a DM or a mention calls on me). */
@@ -198,6 +187,8 @@ export function CollapsibleSection({
    * without knowing the long press.
    */
   menu?: { label: string; onPress: () => void };
+  /** The widgets' board switcher stays reachable with the section folded, outside the header's press and hold. */
+  picker?: { label: string; onPress: () => void } | undefined;
   /**
    * A menu found by holding the header only (no "…"): Conversas' own parts, to hide one or arrange them (Você ›
    * Personalizar Conversas). On iOS the system's menu over the lifted header, as a message's (`SystemMenu`); elsewhere
@@ -215,11 +206,6 @@ export function CollapsibleSection({
   const chevron = useAnimatedStyle(() => ({
     transform: [{ rotate: withTiming(collapsed ? "-90deg" : "0deg", { duration: reduced ? 0 : 200 }) }],
   }));
-  const turning = (
-    <Animated.View style={chevron}>
-      <Icon name="chev" size={roomy ? 12 : 14} color={c.faint} />
-    </Animated.View>
-  );
   // A full-width row: it lights a beat after the finger lands, as the list's rows do (not when a scroll starts).
   const head = (
     <Pressable
@@ -242,25 +228,17 @@ export function CollapsibleSection({
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ expanded: !collapsed }}
-      style={({ pressed }) => [styles.head, roomy && styles.roomyHead, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.head, picker && styles.pickTitle, pressed && styles.pressed]}
     >
       {mark}
-      <Text
-        variant={roomy ? "small" : "title3"}
-        tone={roomy ? "muted" : "ink"}
-        style={[styles.title, roomy && styles.roomyTitle]}
-        accessibilityRole="header"
-        numberOfLines={1}
-      >
+      <Text variant="title3" tone="ink" style={styles.title} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>
-      {roomy ? turning : null}
       {collapsed && unread && unread.count > 0 ? (
         <Count
           value={unread.count}
           max={99}
           inverted
-          inRow={roomy}
           {...(unread.hot ? { fill: TAB_BADGE.background, color: TAB_BADGE.text } : {})}
         />
       ) : null}
@@ -270,7 +248,9 @@ export function CollapsibleSection({
           <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
         </View>
       ) : null}
-      {roomy ? null : turning}
+      <Animated.View style={chevron}>
+        <Icon name="chev" size={14} color={c.faint} />
+      </Animated.View>
     </Pressable>
   );
   const header = system ? (
@@ -290,7 +270,16 @@ export function CollapsibleSection({
   return (
     // The section travels when one above it closes or opens, instead of jumping there.
     <Animated.View layout={reduced ? undefined : LIST_MOVE}>
-      {bare && !collapsed ? null : header}
+      {picker ? (
+        <View style={styles.withPicker}>
+          <View style={styles.grow}>{header}</View>
+          <View style={styles.picker}>
+            <IconButton icon="swap" label={picker.label} onPress={picker.onPress} />
+          </View>
+        </View>
+      ) : (
+        header
+      )}
       {/* Opened while the list shows, its rows fade in; open when the list mounts, they just show. Closed, they fade
           out where they were while what is under the section comes up. */}
       <LayoutAnimationConfig skipEntering>
@@ -336,10 +325,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_X,
     paddingBottom: 10,
   },
-  // A quiet word over a list of conversations: on its rows' margins, a wide step above it and a small one below.
-  roomyHead: { gap: 4, paddingTop: 24, paddingBottom: 8, paddingHorizontal: PAGE_X },
-  roomyTitle: { fontWeight: "500" },
   pressed: { opacity: 0.6 },
+  withPicker: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: SCREEN_X },
+  pickTitle: { paddingRight: 0 },
+  picker: { marginTop: 16 },
   title: { fontWeight: "600", flexShrink: 1 },
   // The toolbar's 32 over the title's 25-point line: the header keeps its height.
   menu: { marginVertical: -4 },
@@ -350,7 +339,8 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
     paddingLeft: ROOMY_ROW.inset,
-    paddingRight: PAGE_X,
+    paddingRight: 16,
   },
   medium: { fontWeight: "500" },
+  sectorLine: { height: StyleSheet.hairlineWidth, marginHorizontal: SCREEN_X, marginVertical: 4 },
 });

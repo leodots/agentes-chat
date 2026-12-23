@@ -22,17 +22,6 @@ export function needsHeaderBlur(os: string, version: string | number): boolean {
   return Number.isFinite(major) && major < 26;
 }
 
-/**
- * How a pushed screen comes in: from the right on both systems (Android's own default rises from below), a cross-fade
- * with less motion. Android's is react-native-screens' slide of one screen over another, on the times and the easing our
- * patch gives it (350 ms in, 300 out, most of the way at once); its `slide_from_right` spent half of its 400 getting
- * halfway. iOS reads `slide_from_right` as the system's push.
- */
-export function pushAnimation(os: string, reducedMotion: boolean) {
-  if (reducedMotion) return "fade";
-  return os === "android" ? "ios_from_right" : "slide_from_right";
-}
-
 export interface NativeStackRoute {
   name: string;
   key?: string;
@@ -79,12 +68,12 @@ export { contrastRatio } from "@agenteschat/ui/sky/math";
 export const TAB_BADGE = { background: light.danger, text: "#ffffff" } as const;
 
 /**
- * Android's tab badge: the ink with the page's color, as the count on a conversation's row (iOS draws a tab's badge in
- * white whatever we ask, so its own keeps the system's red). Material's error color made every message read as
- * something gone wrong; red is left for what calls on the person by name.
+ * Android's tab badge, Material's: the theme's error color with its on-error text (BadgeTokens), which Material's
+ * navigation bar takes from us. The light theme's red keeps white text; the dark theme's lighter red takes the dark
+ * page's color, as white on it couldn't be read.
  */
-export function androidTabBadge(colors: { ink: string; bg: string }) {
-  return { background: colors.ink, text: colors.bg };
+export function androidTabBadge(scheme: "light" | "dark", colors: { danger: string; bg: string }) {
+  return { background: colors.danger, text: scheme === "dark" ? colors.bg : TAB_BADGE.text };
 }
 
 /** A quick double tap's two presses fall within this. */
@@ -102,24 +91,5 @@ export function pushOnce<A extends unknown[]>(push: (...args: A) => void, now: (
     if (last && last.to === to && at - last.at < AGAIN_MS) return;
     last = { to, at };
     push(...args);
-  };
-}
-
-/**
- * Work that makes something and opens it, once per tap. `pushOnce` can't tell a double tap there: each thing made is a
- * screen of its own. Asked again while it runs, or within `AGAIN_MS` of having opened (its screen is still coming in
- * over what was tapped), it does nothing. What failed can be tried again at once.
- */
-export function onePerTap(rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))) {
-  let going = false;
-  return async (work: () => Promise<void>): Promise<void> => {
-    if (going) return;
-    going = true;
-    try {
-      await work();
-      await rest(AGAIN_MS);
-    } finally {
-      going = false;
-    }
   };
 }

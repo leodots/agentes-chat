@@ -5,7 +5,7 @@ import { Fragment, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { STORED } from "@/lib/storage";
-import { Button, type HeaderAction, PAGE_X, RefreshControl, SkeletonList, Text, useToast } from "@/ui";
+import { Button, type HeaderAction, RefreshControl, SkeletonList, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
@@ -16,21 +16,17 @@ import { ConversationItem } from "./ConversationRowView";
 import { CollapsibleSection, useCollapsedSections } from "./HomeSection";
 import { type ConversationRow, THREAD_SECTIONS, threadRows, threadSections, unreadThreadCount } from "./logic";
 import { askThreadWork } from "./thread-work";
-import { useRowStates } from "./useHomeNow";
 import { useConversationRows, useRowFacts } from "./useRows";
-import { useWaitingItems } from "./useWaitingItems";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
-/** The rows say what waits on me in each thread, never who works: a thread knows its own (`threadWorkState`). */
-const NO_WORK: never[] = [];
 
 /**
  * Threads: threads and missions, a screen pushed over the tabs (`/conversations/threads`) from You › Work or a link to
  * them, in a team's workspace and a personal one alike; the tab bar has the Drive in their place (ADR 0035, addendum of
  * 2026-11-29). Under the native large title with the back button in its bar, the sections Missões and
  * Threads (collapsible, remembered) in Conversas' rows, each with its faint line ("Missão · #produto") over the name
- * and what waits on you there or its state in words, as Conversas says it; what is closed sits at the end of its
+ * and its state as words (amber for what waits on you, the orbit for who works); what is closed sits at the end of its
  * section. What waits on you is in Caixa, not repeated here. Loading: rows of its own shape. Empty: the sky with the
  * team, and the way to the conversations. One pane on every screen: a row pushes its thread or mission, on a large
  * screen too (ADR 0212), where the list keeps to the readable column. With replies unread, the bar's "Marcar tudo como
@@ -45,7 +41,6 @@ export function ThreadsScreen() {
   // Rows kept while nothing in them changes, their words worked out once here: a row redraws only when its own did.
   const list = useConversationRows();
   const factsOf = useRowFacts();
-  const stateOf = useRowStates({ rows: list.rows, work: NO_WORK, waiting: useWaitingItems().items });
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
   const rows = threadRows(list.rows);
   const pull = usePullRefresh(() => list.refetch());
@@ -114,19 +109,17 @@ export function ThreadsScreen() {
         <>
           <CollapsibleSection
             title={t("mobile.threads.section.missions")}
-            roomy
             collapsed={collapsed.includes("missions")}
             onToggle={() => toggle("missions")}
           >
-            <SkeletonList rows={2} roomy />
+            <SkeletonList rows={2} />
           </CollapsibleSection>
           <CollapsibleSection
             title={t("mobile.threads.section.threads")}
-            roomy
             collapsed={collapsed.includes("threads")}
             onToggle={() => toggle("threads")}
           >
-            <SkeletonList rows={3} roomy />
+            <SkeletonList rows={3} />
           </CollapsibleSection>
         </>
       ) : list.failed && rows.length === 0 ? (
@@ -176,12 +169,12 @@ export function ThreadsScreen() {
             // folded away would hide the whole list.
             const alone = sections.length === 1;
             const off = !alone && collapsed.includes(s.key);
-            const items = s.rows.map((r) => (
+            const items = s.rows.map((r, i) => (
               <ConversationItem
                 key={r.key}
-                roomy
                 row={r}
-                facts={factsOf(r, stateOf(r))}
+                facts={factsOf(r)}
+                divider={i > 0}
                 live={!off && live++ < LIVE_ROWS}
                 {...(picked ? { onPick, picked: picked.has(r.threadId) } : {})}
               />
@@ -192,7 +185,6 @@ export function ThreadsScreen() {
               <CollapsibleSection
                 key={s.key}
                 title={t(`mobile.threads.section.${s.key}`)}
-                roomy
                 collapsed={off}
                 onToggle={() => toggle(s.key)}
               >
@@ -236,6 +228,6 @@ function useBulkClose() {
 
 const styles = StyleSheet.create({
   // Under the large title, on the list's own side margin, as Agentes' strip.
-  strip: { paddingHorizontal: PAGE_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
+  strip: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

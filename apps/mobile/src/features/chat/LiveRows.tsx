@@ -41,30 +41,16 @@ import Animated, {
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { loopStyle } from "@/agent/loop";
-import {
-  CHROME_MAX_SCALE,
-  haptics,
-  Icon,
-  liquidHere,
-  PixelStop,
-  risesIn,
-  Text,
-  TOUCH,
-  useReducedMotion,
-  useTheme,
-} from "@/ui";
+import { CHROME_MAX_SCALE, haptics, Icon, liquidHere, PixelStop, Text, TOUCH, useReducedMotion, useTheme } from "@/ui";
 import { ComposerBackdrop, FIELD_COLUMNS } from "@/ui/Composer";
 import { composerGlass } from "@/ui/field-surface";
-import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
-import { OnGlass } from "@/ui/useFieldSurface";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import {
   awayRun,
-  CHAT_TEXT_MAX_SCALE,
   type LineDrawn,
   type LineWords,
   leavingWords,
@@ -73,17 +59,12 @@ import {
   markName,
   nameInk,
   narrowDrawn,
-  PAGE_FACE,
   PHRASE_FADE_MS,
   type PhraseTurn,
-  pageNameOf,
-  pageTimeOf,
   turnPhrase,
   workingEntries,
 } from "./logic";
-import { useIsPage, useRowLook } from "./look";
 import { useRowDirectory } from "./row-data";
-import { Sheen } from "./Sheen";
 import { useCallLogo } from "./ToolCalls";
 
 /** The runs at work in their browser, one per agent: each gets its browser card. */
@@ -110,9 +91,6 @@ export function browsingRuns(runs: LiveRun[]): LiveRun[] {
  * asked another or handed it work: two lines (`consultLines`), whoever does the work now and its time over its step,
  * whole ("Atlas · 12 s" over "Respondendo ao Theo"), its face a little larger, "Ver" opening the two agents' talk.
  * Only what it does now: what it did is its reply's block once it posts.
- * On a page (`isPage`) it is the reply's own first line, before there are words: the face where the reply's will be,
- * on the page's margin and at its size, the name in the reply's size where the page names its speakers, light running
- * over what it does (`Sheen`). The reply lands in its place and nothing jumps.
  * Nothing moves with Reduce Motion or off screen.
  */
 export function WorkingLine({
@@ -122,7 +100,6 @@ export function WorkingLine({
   onSeeConsult,
   stop,
   rest = null,
-  fades = true,
   style,
 }: {
   runs: LiveRun[];
@@ -138,8 +115,6 @@ export function WorkingLine({
   stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void } | undefined;
   /** What the line holds while nobody works here: a return (`ReturnLine`). Work comes first. */
   rest?: ReactNode;
-  /** Whether it fades out by itself as the work ends: not at the conversation's end, which takes it out (`WorkFooter`). */
-  fades?: boolean;
   /**
    * Its room where it is drawn, only while it says something: in the conversation a turn's gap above it and the
    * field's sides, which move with the keyboard (an animated style).
@@ -150,9 +125,6 @@ export function WorkingLine({
   const dir = useRowDirectory();
   const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
-  const page = useIsPage();
-  const { names } = useRowLook();
-  const said = useLineText();
   const piece = useLinePiece();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const entries = workingEntries(runs, consults, agentName);
@@ -168,7 +140,7 @@ export function WorkingLine({
   if (entries.length === 0) return rest;
   // One agent's question or hand-off: two lines of their own, its face a little larger.
   const talk = consultLines(t, i18n.language, entries, now);
-  const leadFace = page ? PAGE_FACE : talk ? TALK_FACE : LEAD_FACE;
+  const leadFace = talk ? TALK_FACE : LEAD_FACE;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
   const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now) : null;
@@ -191,8 +163,8 @@ export function WorkingLine({
   const consultTime = talk ? null : barConsultTime(i18n.language, asking, now);
   const talkId = talk ? talk.id : asking?.id;
   const seeConsult = talkId && onSeeConsult ? () => onSeeConsult(talkId) : undefined;
-  // "Ver" in the words' size: the two lines', or the one line's.
-  const seeLine = talk ? TALK_LINE : (said.text.lineHeight ?? LINE_LINE);
+  // "Ver" in the words' size: the two lines' 15 points, the one line's 14.
+  const seeLine = talk ? TALK_LINE : SEE_LINE;
   const pop = reduced ? undefined : FACE_POP;
   // People's faces sit on a plate in the page's colour, overlapping; agents' stand bare and apart, each in its aura.
   const plate = [styles.tok, { backgroundColor: c.bg }];
@@ -210,19 +182,19 @@ export function WorkingLine({
   const leadAgent = lead ? dir.agentById.get(lead.id) : undefined;
   const leadInk = leadAgent ? nameInk(agentLook(leadAgent).color, scheme === "dark") : undefined;
   return (
-    <Animated.View style={[page ? null : styles.dock, style]}>
+    <Animated.View style={[styles.dock, style]}>
       <Animated.View
         // In and out on an ease-out, under 200 ms: the line is chrome that comes and goes many times a day.
         entering={reduced ? undefined : LINE_IN}
-        exiting={reduced || !fades ? undefined : LINE_OUT}
-        style={page ? styles.pageLine : styles.pill}
+        exiting={reduced ? undefined : LINE_OUT}
+        style={styles.pill}
         accessibilityLiveRegion="polite"
       >
         {/* The agent at work leads, in its aura, the app it is in now on its corner; the stack's faces are the others.
             Its column is the field's "+" under it (`FIELD_COLUMNS`), the face in its middle. Sized for its aura
             (`auraSize`), the face keeps one frame as the aura comes and goes. */}
         {worker ? (
-          <Animated.View key={`w:${worker.id}`} entering={pop} style={page ? styles.pageLead : styles.lead}>
+          <Animated.View key={`w:${worker.id}`} entering={pop} style={styles.lead}>
             <View>
               <AgentFace
                 agentId={worker.id}
@@ -269,13 +241,13 @@ export function WorkingLine({
           {talk ? (
             <TalkWords lines={talk} reduced={reduced} />
           ) : step !== null && lead ? (
-            <AwayStep name={page && !names ? null : lead.name} ink={leadInk} step={step} reduced={reduced} />
+            <AwayStep name={lead.name} ink={leadInk} step={step} reduced={reduced} />
           ) : (
             <TurningWords entries={entries} piece={piece} reduced={reduced} />
           )}
           {took ? (
-            <Text variant={LINE_VARIANT} tone="faint" maxFontSizeMultiplier={said.cap} style={[styles.took, said.time]}>
-              {page ? took : `· ${took}`}
+            <Text variant={LINE_VARIANT} tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.took}>
+              · {took}
             </Text>
           ) : null}
           {browsing ? (
@@ -295,8 +267,8 @@ export function WorkingLine({
           </Text>
         ) : null}
         {consultTime ? (
-          <Text variant={LINE_VARIANT} tone="faint" maxFontSizeMultiplier={said.cap} style={[styles.took, said.time]}>
-            {page ? consultTime : `· ${consultTime}`}
+          <Text variant={LINE_VARIANT} tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.took}>
+            · {consultTime}
           </Text>
         ) : null}
         {seeConsult ? (
@@ -311,8 +283,8 @@ export function WorkingLine({
             <Text
               variant={talk ? "small" : LINE_VARIANT}
               tone="ink2"
-              maxFontSizeMultiplier={said.cap}
-              style={[styles.seeText, !talk && said.text]}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={[styles.seeText, !talk && styles.line]}
             >
               {t("run.strip.see")}
             </Text>
@@ -321,13 +293,7 @@ export function WorkingLine({
         {/* "Parar" as a word, last: the one stop on screen while the rows are out of view (the row's tail has its own
             while it shows; the composer keeps only its send). */}
         {stop && stopHere.length > 0 ? (
-          <LineStop
-            runs={stopHere}
-            onStop={stop.onStop}
-            place="word"
-            rule={!page}
-            variant={talk ? "small" : LINE_VARIANT}
-          />
+          <LineStop runs={stopHere} onStop={stop.onStop} place="word" variant={talk ? "small" : LINE_VARIANT} />
         ) : null}
       </Animated.View>
     </Animated.View>
@@ -344,18 +310,7 @@ type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
 const LINE_VARIANT = "subhead";
 /** The one line's words' line height. */
 const LINE_LINE = 20;
-const LINE_TEXT: TextStyle = os === "ios" ? { fontSize: 14, lineHeight: LINE_LINE, letterSpacing: -0.15 } : {};
-const LINE_LOOK = { text: LINE_TEXT, time: LINE_TEXT, cap: CHROME_MAX_SCALE };
-
-/**
- * The line's sizes: its words and its times, and how far the system's text size may grow them. Chrome's over the
- * composer and in bubbles; on a page the ones of the line that names a speaker (`PageHead`), which the reply takes.
- */
-function useLineText(): { text: TextStyle; time: TextStyle; cap: number } {
-  const page = useIsPage();
-  const { text } = useRowLook();
-  return page && text ? { text: pageNameOf(text), time: pageTimeOf(text), cap: CHAT_TEXT_MAX_SCALE } : LINE_LOOK;
-}
+const LINE_TEXT: TextStyle | null = os === "ios" ? { fontSize: 14, lineHeight: LINE_LINE, letterSpacing: -0.15 } : null;
 
 /** The agent at work's face on the line, in points: a little larger than the stack's, its aura around it. */
 const LEAD_FACE = 24;
@@ -391,6 +346,8 @@ function AppBadge({ app, reduced }: { app: ToolLine; reduced: boolean }) {
   );
 }
 
+/** The "View" word's line: the one line's words. */
+const SEE_LINE = LINE_LINE;
 /**
  * A face coming in on its plate: from 0.9 and fading, on the line's ease-out, never from nothing (a face growing out of
  * a point read as a pop, many times a day).
@@ -407,9 +364,9 @@ const FACE_POP: EntryExitAnimationFunction = () => {
 };
 
 /**
- * "Parar": the square in the round end of the pill over the field (`DockPill`, while the working line is out of view),
- * or written out at the end of the working line (`place="word"`). One tap stops the agent, nothing asked, and "Parando…"
- * while it stops. 32 points drawn, a finger's target to the touch.
+ * "Parar": last in the requests' line's pill after a thin rule (while it takes the working line's place), or written
+ * out at the end of the working line (`place="word"`). One tap stops the agent, nothing asked, and "Parando…" while it
+ * stops. 24 points drawn, 44 to the finger.
  */
 export function LineStop({
   runs,
@@ -430,7 +387,6 @@ export function LineStop({
   const { t } = useTranslation();
   const dir = useRowDirectory();
   const c = useTheme().colors;
-  const said = useLineText();
   if (runs.length === 0) return null;
   const nameOf = (run: LiveRun) => dir.agentById.get(run.agentId)?.name ?? t("channel.unknownAgent");
   // Right away, nothing asked: what it did stays and "Continuar" picks it up again.
@@ -462,8 +418,8 @@ export function LineStop({
             {({ pressed }) => (
               <Text
                 variant={variant}
-                maxFontSizeMultiplier={said.cap}
-                style={[styles.ink, variant === LINE_VARIANT && said.text, { color: pressed ? c.danger : c.ink }]}
+                maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                style={[styles.ink, variant === LINE_VARIANT && styles.line, { color: pressed ? c.danger : c.ink }]}
               >
                 {t("run.stop")}
               </Text>
@@ -478,14 +434,9 @@ export function LineStop({
       {rule ? <View style={[styles.sep, { backgroundColor: c.line }]} /> : null}
       {runs.map((r) =>
         r.stopping ? (
-          <View
-            key={r.runId}
-            style={[styles.stopping, styles.stoppingInPill]}
-            accessible
-            accessibilityLabel={t("run.stopping")}
-          >
+          <View key={r.runId} style={styles.stopping} accessible accessibilityLabel={t("run.stopping")}>
             <ActivityIndicator size="small" color={c.muted} />
-            <Text variant="subhead" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+            <Text variant="caption" tone="muted">
               {t("run.stopping")}
             </Text>
           </View>
@@ -495,10 +446,10 @@ export function LineStop({
             onPress={() => stopNow(r)}
             accessibilityRole="button"
             accessibilityLabel={`${t("run.stop")} · ${nameOf(r)}`}
-            hitSlop={STOP_ROOM}
+            hitSlop={10}
             style={({ pressed }) => [styles.stop, pressed && { backgroundColor: `${c.danger}1F` }]}
           >
-            {({ pressed }) => <PixelStop size={13} color={pressed ? c.danger : c.ink2} />}
+            {({ pressed }) => <PixelStop size={11} color={pressed ? c.danger : c.muted} />}
           </Pressable>
         ),
       )}
@@ -511,14 +462,13 @@ type LinePiece = (text: string, style?: StyleProp<TextStyle>, onTextLayout?: (e:
 /** A piece of the line, on one line, names in ink. */
 function useLinePiece(): LinePiece {
   const { colors: c } = useTheme();
-  const said = useLineText();
   return (text, style, onTextLayout) => (
     <Text
       variant={LINE_VARIANT}
       tone="muted"
       numberOfLines={1}
-      maxFontSizeMultiplier={said.cap}
-      style={[said.text, style]}
+      maxFontSizeMultiplier={CHROME_MAX_SCALE}
+      style={[styles.line, style]}
       onTextLayout={onTextLayout}
     >
       {markedParts(text).map((p, i) =>
@@ -550,7 +500,6 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
   const dir = useRowDirectory();
   const theme = useTheme();
   const glass = composerGlass(liquidHere, theme);
-  const Words = glass ? OnGlass : View;
   const c = theme.colors;
   const reduced = useReducedMotion();
   const piece = useLinePiece();
@@ -565,18 +514,16 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
   return (
     <View style={[styles.dock, style]}>
       <Animated.View
-        entering={glass ? risesIn(reduced, glass) : reduced ? undefined : LINE_IN}
+        entering={reduced ? undefined : LINE_IN}
         exiting={reduced ? undefined : LINE_OUT}
-        style={glass ? styles.typingGlass : null}
+        style={[styles.pill, glass ? styles.typingGlass : styles.typingPill]}
         accessible
         accessibilityLiveRegion="polite"
         accessibilityLabel={activitySentence(t, entries)}
       >
-        {glass ? <ComposerBackdrop radius={16} comes /> : null}
-        <Words style={[styles.pill, glass ? styles.typingWords : styles.typingPill]}>
-          {someoneTypes(entries) && !bothAtIt(entries) ? <TypingDots color={c.muted} /> : null}
-          <TurningWords entries={entries} piece={piece} reduced={reduced} />
-        </Words>
+        {glass ? <ComposerBackdrop radius={16} /> : null}
+        {someoneTypes(entries) && !bothAtIt(entries) ? <TypingDots color={c.muted} /> : null}
+        <TurningWords entries={entries} piece={piece} reduced={reduced} />
       </Animated.View>
     </View>
   );
@@ -626,8 +573,7 @@ function TalkWords({ lines, reduced }: { lines: ConsultLines; reduced: boolean }
  * One agent at work, as the web's `BarStep`: its name in ink on one line, its width whatever the step says (up to half
  * the line, past which it ends in "…"), and its step ("Nina consultando o Email · …"), which gives way first when the
  * line is short of room, its time right after it; each new step fades in (a plain swap with Reduce Motion). The line's
- * label says the whole step. With no name (a page whose header says who is there) the step opens the line, with a
- * capital. On a page light runs over it.
+ * label says the whole step.
  */
 function AwayStep({
   name,
@@ -635,48 +581,34 @@ function AwayStep({
   step,
   reduced,
 }: {
-  name: string | null;
+  name: string;
   /** Its name's own ink (`nameInk`), as over its messages; the page's ink without one. */
   ink: string | undefined;
   step: string;
   reduced: boolean;
 }) {
-  const page = useIsPage();
-  const { text, wallpaper } = useRowLook();
-  const { i18n } = useTranslation();
-  const said = useLineText();
-  // Alone on its line it is the reply's own words on their way, a point under them.
-  const alone = name === null && text ? { fontSize: text.fontSize - 1, lineHeight: text.lineHeight - 4 } : null;
   return (
-    <View style={[styles.awayStep, page && styles.pageStep]}>
-      {name === null ? null : (
+    <View style={styles.awayStep}>
+      <Text
+        variant={LINE_VARIANT}
+        tone="ink"
+        numberOfLines={1}
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[styles.line, styles.ink, styles.awayName, ink ? { color: ink } : null]}
+      >
+        {name}
+      </Text>
+      <Animated.View key={step} entering={reduced ? undefined : FadeIn.duration(160)} style={styles.barStep}>
         <Text
           variant={LINE_VARIANT}
-          tone="ink"
+          tone="muted"
           numberOfLines={1}
-          maxFontSizeMultiplier={said.cap}
-          style={[said.text, styles.ink, styles.awayName, ink && !page ? { color: ink } : null]}
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={styles.line}
         >
-          {name}
+          {step}
         </Text>
-      )}
-      <View style={styles.barStep}>
-        <Sheen on={page && !wallpaper}>
-          {(lit) => (
-            <Animated.View key={step} entering={reduced ? undefined : FadeIn.duration(160)}>
-              <Text
-                variant={LINE_VARIANT}
-                tone={lit ? "ink" : "muted"}
-                numberOfLines={1}
-                maxFontSizeMultiplier={said.cap}
-                style={alone ?? said.text}
-              >
-                {name === null ? step.charAt(0).toLocaleUpperCase(i18n.language) + step.slice(1) : step}
-              </Text>
-            </Animated.View>
-          )}
-        </Sheen>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -858,10 +790,6 @@ function TypingDots({ color }: { color: string }) {
   );
 }
 
-/** The stop's circle at the end of the pill over the field, and the room around it that makes the finger's target. */
-const STOP = 32;
-const STOP_ROOM = (TOUCH - STOP) / 2;
-
 const styles = StyleSheet.create({
   // As wide as the box under it, its edges on the box's, whatever it says: a turning phrase or a face coming and going
   // never moves its edge. Bare, as the return that rests in it (`Returns` `line`). On Android a finger's 48-point row
@@ -884,14 +812,10 @@ const styles = StyleSheet.create({
   },
   // People typing: one line of words, as the web's 20px (the agents' line is 28 for its faces).
   typingPill: { minHeight: 20 },
-  typingGlass: { alignSelf: "flex-start", maxWidth: "100%" },
-  typingWords: { paddingHorizontal: 12, paddingVertical: 4 },
+  typingGlass: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 12, paddingVertical: 4 },
   stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   // The field's "+" column, the face (and its aura) in its middle.
   lead: { width: FIELD_COLUMNS.button, alignItems: "center", flexShrink: 0 },
-  // On a page, the line that names a speaker (`PageHead`): the same face, the same gap, the same height.
-  pageLine: { flexDirection: "row", alignItems: "center", gap: SPACE[2], minHeight: PAGE_FACE },
-  pageLead: { flexShrink: 0 },
   // On the face's corner, a little past it, as the web's.
   app: { position: "absolute", right: -6, bottom: -5, padding: APP_RING, borderRadius: 5 },
   tok: { padding: 1.5, borderRadius: 7 },
@@ -920,7 +844,6 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   // One agent: its name, then its step, which gives way first (cut with "…", the line's label says it whole).
   awayStep: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 },
-  pageStep: { gap: SPACE[2] },
   // Never a share of the step's shrinking: that wrapped it onto a second line and back as the step turned.
   awayName: { flexShrink: 0, maxWidth: "50%" },
   // Its own width, so the time follows the words instead of floating after a fixed gap.
@@ -941,6 +864,8 @@ const styles = StyleSheet.create({
   // Names in ink: semibold on iOS, Material's medium on Android (it has no semibold). Said here, not left to the kit's
   // text: a name in the line is raw text inside a caption, which the kit's own weight never reaches.
   ink: { fontWeight: weightOn(os, weights.semibold) },
+  // The one line's words at 14 on iOS (`LINE_TEXT`); Android's variant is 14 already.
+  line: LINE_TEXT ?? {},
   took: { fontVariant: ["tabular-nums"] },
   // The calls' pixels keep their size: the words before them give way.
   // "Ver" after a hand-off's time: the two agents' talk.
@@ -949,15 +874,7 @@ const styles = StyleSheet.create({
   clock: { fontWeight: "600", fontVariant: ["tabular-nums"] },
   pressed: { opacity: 0.6 },
   sep: { width: StyleSheet.hairlineWidth * 2, height: 16, marginLeft: 4, marginRight: 2 },
-  // In the pill's round end, as far from it as from the top and the bottom.
-  stop: {
-    width: STOP,
-    height: STOP,
-    margin: STOP_ROOM,
-    borderRadius: STOP / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // Last in the pill, in its round end: 2px from the edge all around.
+  stop: { width: 24, height: 24, marginRight: -6, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   stopping: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 },
-  stoppingInPill: { paddingHorizontal: SPACE[3] },
 });

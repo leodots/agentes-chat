@@ -2,14 +2,14 @@ import { RECENT_PREFETCH, type ReadyToSend, useBoot, usePrefetchRecent, useSendW
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Sheet } from "@lodev09/react-native-true-sheet/navigation/expo-router";
 import type { ErrorBoundaryProps } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { type ComponentRef, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { useArrival } from "@/features/arrival/useArrival";
 import { usePlanTurnedOn } from "@/features/billing/PaidMoment";
 import { useCallRings } from "@/features/calls/entry";
 import { useCallRecordingSignals } from "@/features/calls/RecordingMark";
-import { HoldBehind, HoldMenu } from "@/features/chat/hold/HoldMenu";
+import { HoldMenu } from "@/features/chat/hold/HoldMenu";
 import { readyLocalFiles } from "@/features/chat/send-files";
 import { localFilesOf } from "@/features/files/local-files";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
@@ -44,26 +44,28 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 /**
- * The signed-in app: its screens (`(main)`: the tabs and the screens pushed over them), and the sheets that present
- * over whatever is on screen: requests, "New" (the "+" of the tabs) and the forms it opens, a message's code or chart
- * opened whole. Every sheet is the system's own through TrueSheet, as the sheets the screens open themselves (`Sheet`):
- * routes here, so a link or a notification opens one.
+ * The signed-in app: its screens (`(main)`: the native tabs and the screens pushed over them), and the sheets that
+ * present over whatever is on screen: requests, "New" (the "+" of the tabs) and the forms it opens, a message's code
+ * or chart opened whole, and on the iPhone a section from its toolbar (`(sheet)`: the same screens, in a sheet). Every
+ * sheet is the system's own through TrueSheet, as the sheets the screens open themselves (`Sheet`): routes here, so a
+ * link or a notification opens one.
  */
 export default function AppLayout() {
   const { colors } = useTheme();
   const org = useOrgGate();
+  // The app's screens, which a held message's menu blurs under it on Android (a picture of them).
+  const screens = useRef<ComponentRef<typeof View>>(null);
   // Signed in, the organization not known yet (the splash or `Entering` covers this) or none (the first run's steps, pushed over this, cover it):
   // the screens need one, so they mount once it's chosen, at the URL the app opened with.
   if (!org.state) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
-      <HoldBehind collapsable={false} style={styles.screens}>
+      <View ref={screens} collapsable={false} style={styles.screens}>
         <AppSheets />
-      </HoldBehind>
+      </View>
       <AppWork />
-      <ArrivalWork />
       {/* A message held still, lifted over the conversation with its reactions and its actions (ADR 0310). */}
-      <HoldMenu />
+      <HoldMenu behind={screens} />
       {/* A message's pictures and videos, grown out of their tiles over every screen (a sheet that shows messages has
           its own, as it presents over this). Mounted at once (it draws nothing while closed): mounted later, it would
           register after a sheet's own and open pictures behind that sheet. */}
@@ -115,6 +117,9 @@ function AppWork() {
   }, [orgId]);
   // The moment a plan turned on since this phone last looked (ADR 0079): the web's, after paying.
   usePlanTurnedOn();
+  // Someone who just arrived here, or a plan that just turned on: the welcome's sheets, one after the other (ADR 0264's
+  // addendum).
+  useArrival();
   // What I sent while the connection was down goes out once it's back, whatever screen is open: a message's photos and
   // files still on the phone go up first.
   const { t, i18n } = useTranslation();
@@ -125,16 +130,6 @@ function AppWork() {
     (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
     readyWaiting,
   );
-  return null;
-}
-
-/**
- * Someone who just arrived here, or a plan that just turned on: the welcome's sheets, one after the other (ADR 0264's
- * addendum). A leaf of its own: it follows the screen in front, and in `AppWork` each screen opened drew all of that
- * again.
- */
-function ArrivalWork() {
-  useArrival();
   return null;
 }
 
@@ -212,8 +207,8 @@ function AppSheets() {
       {/* Another workspace (ADR 0154): a short sheet fitted to its rows. */}
       <Sheet.Screen name="me/add-workspace" options={auto} />
       <Sheet.Screen name="push-ask" options={auto} />
-      {/* A request to approve, sized to what it holds, over any screen; its details and the whole of what it changes
-          over it, each a sheet of its own (a sheet sized to its content holds no stack). */}
+      {/* A request to approve, sized to what it holds, over any screen or a section's sheet; its details and the whole
+          of what it changes over it, each a sheet of its own (a sheet sized to its content holds no stack). */}
       <Sheet.Screen name="approval/[id]" options={auto} />
       <Sheet.Screen name="approval-details/[id]" options={full} />
       <Sheet.Screen name="approval-text/[id]" options={full} />
@@ -235,6 +230,9 @@ function AppSheets() {
       <Sheet.Screen name="chart" options={full} />
       {/* A call (ADR 0297): the whole screen; pulled down, it goes on in the line over the tabs. */}
       <Sheet.Screen name="call/[callId]" options={full} />
+      {/* A section from the iPhone's toolbar (Drive, Agents, Inbox, Connectors): the app's screens again, inside a
+          sheet with a stack of its own, the section's first (`(main,sheet)/_layout`: the `(sheet)` copy). */}
+      <Sheet.Screen name="(sheet)" options={full} />
     </Sheet>
   );
 }

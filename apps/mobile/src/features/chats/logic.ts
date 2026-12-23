@@ -15,7 +15,6 @@ import type { ChatAgentList } from "@agenteschat/client/lib/chat-look";
 import { type GroupFaceMembers, groupFaceOf } from "@agenteschat/client/lib/group-conversations";
 import { dmActivityAt } from "@agenteschat/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@agenteschat/client/lib/server";
-import { toggleFavorite } from "@agenteschat/client/lib/sidebar-view";
 import { looksUnread, unreadTotal } from "@agenteschat/client/lib/unread";
 import { previewOf } from "../shared/logic";
 
@@ -307,23 +306,17 @@ export function appBadgeCount(input: {
 
 /**
  * Conversas' collapsible sections, in order, remembered on the phone: "Continuar de onde parou", Início's widgets, the
- * pinned strip, and the channels an administrator reads but isn't in. The list of conversations never closes.
+ * pinned strip, Recentes, and the channels an administrator reads but isn't in.
  */
-export const HOME_SECTIONS = ["continue", "widgets", "pinned", "otherChannels"] as const;
+export const HOME_SECTIONS = ["continue", "widgets", "pinned", "recent", "otherChannels"] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
 /** The kinds of rows: DMs with agents, channels, DMs with people, and threads and missions (their own tab). */
 export type RowKind = "agents" | "channels" | "people" | "threads";
 /** A pushed list of conversations: Recentes in full, its "See all" (threads and missions are a tab). */
 export const LIST_KINDS = ["recent"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
-/** Rows the home's list opens with: a tall phone's screen of them, under what stands over the list. */
-export const LIST_FIRST = 12;
-/** Rows it grows by each time its end comes near. */
-const LIST_STEP = 12;
-/** Rows it grows to: every one is a view the home keeps, so past them "See all" opens the list that draws only the near ones. */
-export const LIST_MAX = 60;
-/** How many rows the list may hold once its end comes near. */
-export const moreRows = (held: number) => Math.min(held + LIST_STEP, LIST_MAX);
+/** Rows Recentes shows on the home before "See all". */
+export const RECENT_MAX = 20;
 
 export const isListKind = (v: unknown): v is ListKind => LIST_KINDS.includes(v as ListKind);
 
@@ -350,14 +343,6 @@ export function favoriteKeyOf(r: ConversationRow): string | null {
   if (r.kind === "dm") return `${kindOf(r) === "agents" ? "agent" : "person"}:${r.with.id}`;
   return null;
 }
-
-/**
- * Favoritos after a star on a row, `from` what they are now; null when they are full. Day one's (`chosen` false, the
- * agents the person made) don't show as favorites on the phone's home, so a star on one of them makes the list theirs as
- * it is, and never takes it off.
- */
-export const starred = (from: readonly string[], key: string, chosen: boolean): string[] | null =>
-  chosen || !from.includes(key) ? toggleFavorite(from, key) : [...from];
 
 /**
  * Recentes while the strip of Favoritos is hidden (Você › Personalizar Conversas): the favorites lead, each in its

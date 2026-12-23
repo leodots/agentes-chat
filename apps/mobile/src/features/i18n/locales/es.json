@@ -111,12 +111,9 @@
     "search": "Buscar",
     "withCount": "{{label}}, {{count}}"
   },
-  "menu": {
-    "title": "Menú",
-    "close": "Cerrar menú",
-    "more": "Más",
-    "allWorkspaces": "Ver todos",
-    "unreadElsewhere": "Sin leer en otros espacios de trabajo"
+  "dock": {
+    "goTo": "Ir a",
+    "goToWaiting": "{{label}}, {{waiting}}"
   },
   "home": {
     "greeting": {
@@ -215,7 +212,6 @@
       "kept": "Mostrando lo que ya estaba en la app."
     },
     "favorites": "Favoritos",
-    "firstWidget": "Agrega tu primer widget",
     "recent": "Recientes",
     "view": {
       "title": "Ver las conversaciones",
@@ -226,7 +222,6 @@
     },
     "seeAll": "Ver todos los chats",
     "splitEmpty": "Tus chats se abren aquí.",
-    "draft": "Borrador:",
     "wait": {
       "verb": {
         "approval": "necesita tu aprobación",
@@ -272,20 +267,7 @@
     "waitIn": "en {{where}}",
     "swipe": {
       "mute": "Silenciar",
-      "unmute": "Reactivar",
-      "favorite": "Favorito",
-      "read": "Leído",
-      "unread": "No leído",
-      "restore": "Restaurar"
-    },
-    "mutedMark": "silenciado",
-    "filter": {
-      "label": "Qué chats mostrar",
-      "all": "Todos",
-      "unread": "No leídos",
-      "waiting": "Esperando",
-      "noUnread": "Estás al día",
-      "noWaiting": "Nada te espera"
+      "unmute": "Reactivar"
     },
     "first": {
       "title": "Empieza con tu primer agente",
@@ -405,6 +387,9 @@
     "headerAgent": "{{who}}. Abrir el perfil",
     "headerChannel": "{{who}}. Opciones",
     "headerMembers": "{{who}}. Ver quién está aquí",
+    "inPortrait": "En el mosaico",
+    "otherParticipants": "Otros participantes ({{count}})",
+    "seeParticipants": "Ver todos los participantes ({{count}})",
     "switchHint": "Mantén presionado para cambiar de conversación",
     "switchTitle": "Cambiar de conversación",
     "switchSearch": "Buscar conversaciones",
@@ -1717,16 +1702,6 @@
       "approval": "esperándote",
       "question": "espera tu respuesta",
       "mission": "espera tu revisión"
-    },
-    "waitLead": {
-      "approval": "Espera tu visto bueno:",
-      "question": "Pregunta:",
-      "mission": "Espera tu revisión:"
-    },
-    "waitLeadBy": {
-      "approval": "{{name}} espera tu visto bueno:",
-      "question": "{{name}} pregunta:",
-      "mission": "{{name}} espera tu revisión:"
     },
     "doingLabel": "trabajando: {{what}}",
     "first": {

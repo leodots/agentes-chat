@@ -1,12 +1,11 @@
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useContext } from "react";
 import { Platform, type RefreshControlProps, ScrollView, type ScrollViewProps, StyleSheet } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HeaderAction } from "@/ui";
+import { InSectionSheet } from "@/ui/inSectionSheet";
 import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
 import { ReadableColumn, usePane } from "@/ui/pane";
-import { closeWaitingRows } from "@/ui/swipe-open";
 import { useColors } from "./hooks";
 import { FocusLive, type HeaderWordAction, PushedHeader } from "./parts";
 
@@ -68,6 +67,7 @@ function SystemLargeTitle({
   children,
 }: PushedLargeTitleProps) {
   const c = useColors();
+  const inSheet = useContext(InSectionSheet);
   const insets = useSafeAreaInsets();
   const page = grouped ? c.grouped : c.bg;
   // In a pane (ADR 0212) the bar is the pane's: no navigator's bar to tone.
@@ -88,10 +88,7 @@ function SystemLargeTitle({
           aware={keyboard && !IOS}
           contentInsetAdjustmentBehavior="automatic"
           style={[styles.screen, { backgroundColor: page }]}
-          onScrollBeginDrag={() => {
-            closeWaitingRows();
-            onScrollBeginDrag?.();
-          }}
+          onScrollBeginDrag={onScrollBeginDrag}
           onScrollEndDrag={onScrollEnd}
           onMomentumScrollEnd={onScrollEnd}
           {...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {})}
@@ -99,14 +96,11 @@ function SystemLargeTitle({
           // Android has no interactive dismissal (it reads as "none"): there a drag takes the keyboard away at once.
           keyboardDismissMode={keyboard && IOS ? "interactive" : "on-drag"}
           automaticallyAdjustKeyboardInsets={keyboard && IOS}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps={keyboard && inSheet ? "always" : "handled"}
           contentContainerStyle={{ paddingBottom: insets.bottom + bottomInset }}
         >
-          {/* What is there as the screen opens doesn't fade in: a list already read slid in on an empty screen. On a
-              large one the content keeps to the readable column (ADR 0212). */}
-          <LayoutAnimationConfig skipEntering>
-            <ReadableColumn>{children}</ReadableColumn>
-          </LayoutAnimationConfig>
+          {/* On a large screen the content keeps to the readable column (ADR 0212). */}
+          <ReadableColumn>{children}</ReadableColumn>
         </PageScroll>
       </FocusLive>
       {dock || <NavBarScrim color={page} />}

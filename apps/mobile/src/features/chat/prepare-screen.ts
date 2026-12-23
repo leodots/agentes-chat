@@ -10,6 +10,7 @@ import { prepareOpenings, type RowReads } from "./row-text";
  */
 export const prepareScreen = idleModules([
   () => require("./screen/pills"),
+  () => require("./screen/HeaderWho"),
   () => require("./sheets"),
   () => require("./MessageText"),
   () => require("./SwipeReply"),

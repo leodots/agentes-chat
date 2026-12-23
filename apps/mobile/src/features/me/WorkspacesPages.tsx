@@ -1,7 +1,7 @@
 import { type Me, type OrgSummary, useApi, useMe } from "@agenteschat/client";
 import { workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { CLOUD_SERVER, checkServer, normalizeServer, serverHost } from "@agenteschat/client/lib/server";
-import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,31 +40,21 @@ import { Text } from "@/ui/Text";
 import { SheetHeader } from "../new/parts";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { goBack, PushedHeader } from "../shared/parts";
-import { usePersonPhoto } from "../shared/photo";
 import { useMyFace } from "../shared/tabHeader";
 import { Page } from "./parts";
-import {
-  isMine,
-  meIn,
-  orderedServers,
-  type ServerWorkspaces,
-  unreadElsewhere,
-  workspaceLabel,
-  workspacesOf,
-} from "./workspaces-logic";
+import { orderedServers, type ServerWorkspaces, unreadElsewhere, workspacesOf } from "./workspaces-logic";
 
 /** How long a server's list stays fresh: each one is asked again after this when Workspaces opens. */
 const FRESH_MS = 30_000;
 /** Every server's list of workspaces (`useWorkspacesAcross`), read again together on Workspaces' pull. */
-export const WORKSPACES_ACROSS = "workspaces-across";
+const WORKSPACES_ACROSS = "workspaces-across";
 
 /**
  * Every workspace of every server this phone is signed in to (ADR 0154), grouped by server, each with its unread
  * count: the current server from its own `me`, the others with their own sessions. A server that doesn't answer
- * keeps its group, saying so. `enabled` false: nothing is asked yet (the menu before a finger comes near it), so the
- * current server's are there and the others only where another screen has read them.
+ * keeps its group, saying so.
  */
-export function useWorkspacesAcross(enabled = true): { groups: ServerWorkspaces[]; elsewhere: number } {
+export function useWorkspacesAcross(): { groups: ServerWorkspaces[]; elsewhere: number } {
   // Each place is a server, or one of its accounts (ADR 0183): a group each.
   const server = usePlace();
   const signedIn = useSignedInServers();
@@ -76,7 +66,6 @@ export function useWorkspacesAcross(enabled = true): { groups: ServerWorkspaces[
     queries: servers.map((s) => ({
       queryKey: [WORKSPACES_ACROSS, s] as const,
       staleTime: FRESH_MS,
-      enabled,
       queryFn: async (): Promise<{ me: Me | null; unread: { orgId: string; unread: number }[] }> => {
         const client = s === server ? api : createApi(s);
         const [me, unread] = await Promise.all([client.account.me(), client.account.unread().catch(() => null)]);
@@ -87,13 +76,10 @@ export function useWorkspacesAcross(enabled = true): { groups: ServerWorkspaces[
   const groups = servers.map((s, i) => {
     const r = results[i];
     const me = s === server && org ? { organizations: org.orgs } : (r?.data?.me ?? null);
-    const user = r?.data?.me?.user;
-    const last = known[s];
     return workspacesOf({
       server: serverOf(s),
       place: s,
-      email: user?.email ?? last?.email ?? null,
-      person: user ? { name: user.name, photo: user.image ?? null } : last ? { name: last.name, photo: null } : null,
+      email: r?.data?.me?.user.email ?? known[s]?.email ?? null,
       several: servers.filter((other) => serverOf(other) === serverOf(s)).length > 1,
       current: s === server,
       orgs: openOrgs(me?.organizations ?? []),
@@ -101,19 +87,9 @@ export function useWorkspacesAcross(enabled = true): { groups: ServerWorkspaces[
       // A failed refresh over a list already known keeps the list (faded); with nothing known, one line says so. The
       // open server's own list comes from the workspace in use, never faded.
       failed: Boolean(r?.isError) && !(s === server && org),
-      asking: r?.isFetching === true,
     });
   });
   return { groups, elsewhere: unreadElsewhere(groups, org?.orgId ?? null) };
-}
-
-/** Asks a server that didn't answer once more, from its own row. */
-export function useAskAgain() {
-  const queries = useQueryClient();
-  return (g: ServerWorkspaces) => {
-    haptics.light();
-    void queries.refetchQueries({ queryKey: [WORKSPACES_ACROSS, g.place], exact: true });
-  };
 }
 
 /**
@@ -147,30 +123,19 @@ export function useOpenWorkspaceRow() {
  */
 export function WorkspaceMark({
   org,
-  group,
+  server,
   size = 30,
 }: {
   org: Pick<OrgSummary, "mode" | "role" | "logo" | "accent">;
-  /** The group it is listed in, which may be another server's or account's: the place the app is on by default. */
-  group?: ServerWorkspaces;
+  /** The place it is read from (a server, or one of its accounts), when it isn't the current one. */
+  server?: string;
   size?: number;
 }) {
-  if (isMine(org)) return group && !group.current ? <MeThere group={group} size={size} /> : <MeHere size={size} />;
-  // In its own accent: the engine's `sky` is the active workspace's.
-  return (
-    <OrgAvatar logo={org.logo} accent={org.accent ?? null} size={size} {...(group ? { server: group.place } : {})} />
-  );
-}
-
-function MeHere({ size }: { size: number }) {
   const face = useMyFace();
-  return <PersonAvatar name={face.name || "?"} size={size} photo={face.photo} />;
-}
-
-/** You on another server or account, by the name and the photo you have there. */
-function MeThere({ group, size }: { group: ServerWorkspaces; size: number }) {
-  const photo = usePersonPhoto(group.person?.photo, group.place);
-  return <PersonAvatar name={group.person?.name || "?"} size={size} photo={photo} />;
+  if (isPersonal(org) && org.role === "owner")
+    return <PersonAvatar name={face.name || "?"} size={size} photo={face.photo} />;
+  // In its own accent: the engine's `sky` is the active workspace's.
+  return <OrgAvatar logo={org.logo} accent={org.accent ?? null} size={size} {...(server ? { server } : {})} />;
 }
 
 /**
@@ -191,11 +156,12 @@ export function WorkspaceGroups({
   const { t, i18n } = useTranslation();
   const org = useOrg();
   const face = useMyFace();
-  const askAgain = useAskAgain();
+  const mine = (o: Pick<OrgSummary, "mode" | "role">) => isPersonal(o) && o.role === "owner";
   return (
     <>
       {groups.map((g) => {
         const notes = workspaceNotes(t, i18n.language, g.orgs);
+        const several = g.orgs.filter(mine).length > 1;
         return (
           <View key={g.place}>
             {/* Where they live: the Cloud by its name, one's own server by its host alone; and whose account, where
@@ -207,12 +173,7 @@ export function WorkspaceGroups({
             </GroupedHeader>
             <GroupedList>
               {g.failed ? (
-                <GroupedRow
-                  icon="wifi"
-                  label={t("mobile.me.workspacesUnreachable")}
-                  faint
-                  action={{ label: t("mobile.common.retry"), disabled: g.asking, onPress: () => askAgain(g) }}
-                />
+                <GroupedRow icon="wifi" label={t("mobile.me.workspacesUnreachable")} faint />
               ) : g.orgs.length === 0 && g.several && !g.current ? (
                 // An account with no workspace yet: its own row is the way to it.
                 <GroupedRow
@@ -227,8 +188,8 @@ export function WorkspaceGroups({
                   return (
                     <GroupedRow
                       key={o.id}
-                      leading={<WorkspaceMark org={o} group={g} />}
-                      label={workspaceLabel(o, g.orgs, meIn(g, face.name))}
+                      leading={<WorkspaceMark org={o} server={g.place} />}
+                      label={mine(o) && !several && face.name ? face.name : o.name}
                       sub={notes.get(o.id) ?? t(modeKey(o, `mobile.me.role.${o.role}`))}
                       checked={here}
                       faint={g.quiet}

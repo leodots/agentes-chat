@@ -8,7 +8,6 @@ import {
   type useApi,
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
-import { DEFAULT_TEXT_SIZE } from "@agenteschat/client/lib/chat-look";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
@@ -25,7 +24,7 @@ import { usePresenceWord } from "../../status/hooks";
 import { PersonStatusCard } from "../../status/StatusCard";
 import { ConversationSwitcher } from "../ConversationSwitcher";
 import { ReactionPicker } from "../hold/ReactionPicker";
-import { mayBeCut, pinTarget, textOf } from "../logic";
+import { pinTarget } from "../logic";
 import { channelMembersHrefs } from "../members";
 import { PinsSheet } from "../PinsSheet";
 import { ReturnsSheet } from "../Returns";
@@ -92,7 +91,7 @@ export function useConversationActions({
   quoteText: (passage: string, messageId: string) => void;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
-  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "openedMessages" | "shownRows" | "toEnd">;
+  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "shownRows" | "toEnd">;
   data: Pick<
     ChatData,
     | "channel"
@@ -105,7 +104,6 @@ export function useConversationActions({
     | "member"
     | "mission"
     | "org"
-    | "rowLook"
     | "showAround"
     | "thread"
     | "threadMessages"
@@ -113,7 +111,7 @@ export function useConversationActions({
   >;
 }) {
   const qc = useQueryClient();
-  const { aimAt, letGo, listRef, movement, openedMessages, shownRows, toEnd } = follow;
+  const { aimAt, letGo, listRef, movement, shownRows, toEnd } = follow;
   const {
     channel,
     dm,
@@ -124,7 +122,6 @@ export function useConversationActions({
     member,
     mission,
     org,
-    rowLook: { style, text },
     showAround,
     thread,
     threadMessages,
@@ -150,7 +147,6 @@ export function useConversationActions({
     sheet.open(
       <SelectTextSheet
         message={m}
-        look={{ style, text: text ?? textOf(style, DEFAULT_TEXT_SIZE) }}
         onClose={() => sheet.close()}
         onQuote={canReply ? (passage) => sheet.close(() => quoteText(passage, m.id)) : undefined}
       />,
@@ -184,9 +180,6 @@ export function useConversationActions({
         void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
         return;
       }
-      // Whole: what was looked for may be past its cut.
-      const row = shownRows[index];
-      if (row?.kind === "message" && mayBeCut(row.message) && !openedMessages.has(seek)) openedMessages.open(seek);
       void listRef.current?.scrollToIndex({ index, ...movement, ...aimAt(index, 0.4, "start") });
       setFlashId(seek);
       return;
@@ -254,7 +247,6 @@ export function useConversationActions({
     t,
     toast,
     listRef,
-    openedMessages,
     toEnd,
   ]);
   useEffect(() => {

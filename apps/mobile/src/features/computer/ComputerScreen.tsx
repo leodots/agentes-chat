@@ -27,15 +27,14 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Stack, useNavigation } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
 import { useOrg } from "@/providers/org";
 import { type IconName, LineIcon, Text, useToast } from "@/ui";
 import { openAgentView } from "../agents/AgentProfileScreen";
 import { BrowserCard } from "../browser/BrowserCard";
-import { HeaderPill } from "../chat/HeaderPill";
-import { PILL } from "../chat/pill-room";
+import { HeaderPill, LEAD_AURA, LEAD_RADIUS } from "../chat/HeaderPill";
 import { useDevices } from "../devices/queries";
 import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
@@ -184,7 +183,8 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
   // The native bar, as the conversation's: its back, the glass pill with the agent's face and sky, "Computador da
   // Ada" and the line of what goes on (on Android Material 3's app bar title: the face, the name and its line, no
   // container); what the agent keeps running there (ADR 0176) as a bar button, its list in a sheet.
-  // Its face as the conversation's pill shows it, in its aura while it works there.
+  // The face round in its sky, its aura round around it, following the pill's curve (`LEAD_RADIUS`, `LEAD_AURA`), as the
+  // conversation's pill's does.
   const title = t("agentComputer.title", g);
   const kept = useKeptRunningAction(agentId);
   const top = (line: string) => (
@@ -194,10 +194,11 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
           lead={
             <AgentFace
               agentId={agentId}
-              size={Platform.OS === "android" ? 32 : PILL.lead}
+              size={32}
               framed
+              radius={LEAD_RADIUS}
               mode={f?.working ? "run" : "idle"}
-              auraSize={Platform.OS === "android" ? 32 : PILL.lead}
+              auraSize={LEAD_AURA}
             />
           }
           title={title}

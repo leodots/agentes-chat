@@ -12,15 +12,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics, Icon, useTheme } from "@/ui";
-import { holdFrom, SWIPE_OFF, swipeInsets, swipeSlop } from "@/ui/swipe";
+import { swipeInsets } from "@/ui/swipe";
 import { REPLY_AT, replyArmed, replyOnRelease, returnVelocity, rubberband } from "./pull";
 
 /** How far the row follows the finger freely; past it the pull resists. */
 const TRAVEL = 72;
 const ANDROID = Platform.OS === "android";
-const START = swipeSlop(ANDROID, false);
 /** The reply mark: a plate at the row's left edge, under where the row slides from. */
-const MARK = 32;
+const MARK = 28;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 /**
@@ -51,8 +50,6 @@ export function SwipeReply({
 }) {
   const { reducedMotion } = useTheme();
   const x = useSharedValue(0);
-  const down = useSharedValue(0);
-  const from = useSharedValue(0);
   const armed = useSharedValue(false);
   const [marked, setMarked] = useState(false);
   // One config for the row's life: a new one on each render sent the gesture's settings to the native side and its
@@ -69,25 +66,20 @@ export function SwipeReply({
       enabled,
       ...(waitFor ? { requireToFail: waitFor } : {}),
       // Offsets are [start, end]: the pan activates past `end` to the right (or before `start` to the left, never
-      // here), so only a rightward move takes the row, as far as a list's row asks for. A move left, or up or down
-      // before that, fails it at once and the list keeps the scroll: vertical motion is always the list's.
-      activeOffsetX: [-1e6, START],
-      failOffsetX: [-SWIPE_OFF, 1e6],
-      failOffsetY: [-SWIPE_OFF, SWIPE_OFF],
+      // here), so only a rightward move of 20 takes the row. A move left, or 8 up or down before that, fails it at once
+      // and the list keeps the scroll: vertical motion is always the list's.
+      activeOffsetX: [-1e6, 20],
+      failOffsetX: [-8, 1e6],
+      failOffsetY: [-8, 8],
       maxPointers: 1,
       hitSlop: swipeInsets(ANDROID),
-      onBegin: (e) => {
+      onActivate: () => {
         "worklet";
-        down.value = e.absoluteX;
-      },
-      onActivate: (e) => {
-        "worklet";
-        from.value = holdFrom(0, e.absoluteX - down.value, e.translationX, START);
         scheduleOnRN(showMark);
       },
       onUpdate: (e) => {
         "worklet";
-        const tx = Math.max(0, from.value + e.translationX);
+        const tx = Math.max(0, e.translationX);
         x.value = tx <= TRAVEL ? tx : TRAVEL + rubberband(tx - TRAVEL, TRAVEL);
         // On the frame the line is crossed, the tap lands with the mark filling in; nothing else leaves the UI thread.
         const ready = replyArmed(tx, armed.value);
@@ -100,8 +92,7 @@ export function SwipeReply({
         "worklet";
         const wasArmed = armed.value;
         armed.value = false;
-        if (replyOnRelease(from.value + e.translationX, e.velocityX, wasArmed, e.canceled))
-          scheduleOnRN(reply, wasArmed);
+        if (replyOnRelease(e.translationX, e.velocityX, wasArmed, e.canceled)) scheduleOnRN(reply, wasArmed);
         x.value = reducedMotion
           ? withTiming(0, { duration: 150, easing: EASE_OUT })
           : withSpring(0, {
@@ -112,7 +103,7 @@ export function SwipeReply({
             });
       },
     };
-  }, [enabled, onReply, waitFor, reducedMotion, x, down, from, armed]);
+  }, [enabled, onReply, waitFor, reducedMotion, x, armed]);
   const pan = usePanGesture(config);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
@@ -141,13 +132,13 @@ function ReplyMark({ x, armed }: { x: SharedValue<number>; armed: SharedValue<bo
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.mark, { backgroundColor: colors.plate }, mark]}
+      style={[styles.mark, { backgroundColor: colors.sunken }, mark]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Icon name="replyTo" size={16} color={colors.ink2} />
-      <Animated.View style={[styles.ready, { backgroundColor: colors.action }, ready]}>
-        <Icon name="replyTo" size={16} color={colors.onAction} />
+      <Icon name="reply" size={15} color={colors.ink2} />
+      <Animated.View style={[styles.ready, { backgroundColor: colors.ink }, ready]}>
+        <Icon name="reply" size={15} color={colors.bg} />
       </Animated.View>
     </Animated.View>
   );

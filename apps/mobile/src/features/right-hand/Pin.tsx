@@ -1,23 +1,21 @@
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { useTranslation } from "react-i18next";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import type { AgentMode } from "@/agent/poses";
-import { PressScale, Text, useTheme } from "@/ui";
-import { composerGlass, liftedSurface } from "@/ui/field-surface";
-import { Glass, liquidHere } from "@/ui/Glass";
+import { Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { SPACE, TOUCH, TOUCH_OF } from "@/ui/rhythm";
 import type { ConversationRow } from "../chats/logic";
 import { useChatOpener } from "../chats/split";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
+import { useSurface } from "../shared/parts";
 
 /**
- * The right hand on Conversas (ADR 0137): one place to ask anything, under the bar on the sky ("Mensagem para
- * Atlas", its face before it). It is the conversation's field, slim: the same glass where the iPhone has it, the same
- * edge and shadow elsewhere. It opens its DM (starting one when there is none yet). It never carries a count or a dot:
- * when the right hand answered and you haven't read it, its last line takes the invitation's place, in the text's own
- * color ("Atlas: deixei o resumo na sua conversa"). It is never a row of Recentes nor a face on the pinned strip.
+ * The right hand on Conversas (ADR 0137): one place to ask anything, under the greeting on the sky, shaped as the
+ * conversation's composer ("Mensagem para Atlas", its face before it), the app's card with its cut corner. It opens
+ * its DM (starting one when there is none yet). It never carries a count or a dot: when the right hand answered and
+ * you haven't read it, its last line takes the invitation's place, in the text's own color ("Atlas: deixei o
+ * resumo na sua conversa"). It is never a row of Recentes nor a face on the pinned strip.
  */
 export function RightHandAsk({
   row,
@@ -30,8 +28,7 @@ export function RightHandAsk({
   faceMode?: AgentMode;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const glass = composerGlass(liquidHere, theme);
+  const surface = useSurface();
   // Beside the list (ADR 0212) its conversation opens in the split's pane.
   const opener = useChatOpener();
   if (row.kind !== "dm") return null;
@@ -48,61 +45,37 @@ export function RightHandAsk({
     else router.push(chatHref(row.channelId));
   };
   return (
-    <PressScale
-      to={0.985}
-      haptic={false}
-      hitSlop={SLOP}
+    <Pressable
       onPress={open}
       accessibilityRole="button"
       accessibilityLabel={words}
       accessibilityHint={theirs ? invite : undefined}
-      style={[styles.field, glass ? null : liftedSurface(theme.colors, theme.fieldEdges)]}
-      contentStyle={styles.inside}
+      style={({ pressed }) => [styles.field, surface, pressed && styles.pressed]}
     >
-      {glass ? <Glass liquid interactive={false} style={styles.glass} /> : null}
       <AgentFace agentId={row.with.id} size={FACE} mode={faceMode} />
-      <Text
-        variant="callout"
-        tone={theirs ? "ink" : "muted"}
-        numberOfLines={1}
-        maxFontSizeMultiplier={WORDS_MAX}
-        style={styles.grow}
-      >
+      <Text variant="body" tone={theirs ? "ink" : "faint"} numberOfLines={1} style={styles.grow}>
         {words}
       </Text>
-    </PressScale>
+    </Pressable>
   );
 }
 
-/**
- * As slim as a control on both systems, its face the app's own square as far from the left edge as from the top and
- * the words. So they start 44 into the field, right under the workspace's name (its mark's 32 and 12 of air).
- */
-const HEIGHT = TOUCH_OF.ios;
-/** On one line at every text size: past this "Mensagem para Atlas" would lose the name, which is what it is for. */
-const WORDS_MAX = 1.6;
-const FACE = 24;
-const ROOM = (HEIGHT - FACE) / 2;
-/** Android asks 48 of a finger's target: the rest is around it. */
-const SLOP = { top: (TOUCH - HEIGHT) / 2, bottom: (TOUCH - HEIGHT) / 2 };
+/** The field's height and its face (framed in its sky at 36): the face sits as far from the left edge as from the top and bottom. */
+const HEIGHT = 52;
+const FACE = 36;
 
 const styles = StyleSheet.create({
-  field: { minHeight: HEIGHT, borderRadius: HEIGHT / 2 },
-  // Not clipped to its box, as the message field's: the shadow the system draws around its glass is what lifts it.
-  glass: {
-    ...StyleSheet.absoluteFill,
-    pointerEvents: "none",
-    borderRadius: HEIGHT / 2,
-    borderCurve: "continuous",
-    overflow: "visible",
-  },
-  inside: {
+  field: {
     flexDirection: "row",
     alignItems: "center",
-    gap: ROOM,
-    paddingLeft: ROOM,
-    paddingRight: SPACE[4],
-    paddingVertical: SPACE[2],
+    gap: 12,
+    minHeight: HEIGHT,
+    paddingLeft: (HEIGHT - FACE) / 2,
+    paddingRight: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderTopLeftRadius: 6,
   },
   grow: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.85 },
 });

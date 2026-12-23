@@ -1,7 +1,5 @@
-import type { Message } from "@agenteschat/client";
 import { opensAtLastRead } from "@agenteschat/client/lib/chat-look";
 import { useConversationWaits } from "@agenteschat/client/lib/conversation-waits";
-import { mentionsReader } from "@agenteschat/client/lib/everyone";
 import { visibleRequestIds } from "@agenteschat/client/lib/long-work";
 import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
@@ -14,11 +12,10 @@ import { useSharedValue } from "react-native-reanimated";
 import { useReducedMotion } from "@/ui";
 import { router } from "@/ui/navigation";
 import { notificationHref } from "../../links/logic";
-import { type AskStore, asksAtEnd } from "../ask-store";
 import type { useAwayAsk } from "../asks";
 import type { OpenedMessages } from "../ClippedMessage";
 import { composerLift, createDockHeight } from "../dock-height";
-import { isPage } from "../logic";
+import { timesOnPull } from "../logic";
 import {
   afterLayout,
   appendedKeys,
@@ -55,7 +52,6 @@ export function useFollowEnd({
   focusId,
   openAtEnd,
   keyboardAt,
-  asks,
   awayAsk,
   rows,
   data,
@@ -68,7 +64,6 @@ export function useFollowEnd({
   focusId: string | null;
   openAtEnd: boolean;
   keyboardAt: ReturnType<typeof useReanimatedKeyboardAnimation>;
-  asks: AskStore;
   awayAsk: ReturnType<typeof useAwayAsk>;
   rows: Row[];
   data: Pick<
@@ -79,12 +74,11 @@ export function useFollowEnd({
     | "focused"
     | "gap"
     | "isThread"
-    | "linkThreads"
     | "list"
     | "org"
     | "peeking"
-    | "roster"
     | "rowLook"
+    | "roster"
     | "thread"
     | "threadMessages"
     | "top"
@@ -92,8 +86,7 @@ export function useFollowEnd({
     | "unlisted"
   >;
 }) {
-  const { atWork, channel, dm, focused, gap, isThread, linkThreads, list, org, peeking, rowLook } = data;
-  const { top, toLatest, unlisted } = data;
+  const { atWork, channel, dm, focused, gap, isThread, list, org, peeking, rowLook, top, toLatest, unlisted } = data;
   const stillRows = useReducedMotion();
   const movement = scrollMotion(stillRows);
   // ── Following the end ──
@@ -112,7 +105,7 @@ export function useFollowEnd({
   }, []);
   // The room the list shows rows in: under the floating bar (a pinned card already holds that room) and over the dock
   // riding the keyboard. Its top and the keyboard's share are set as the screen draws (`band.current`, below), the
-  // dock's height as it lays out (`dock`, `useDockFollow`); it is read when the list is aimed, after that.
+  // dock's height as it lays out (`dock`, `onComposerBoxLayout`); it is read when the list is aimed, after that.
   const band = useRef({ top: 0, lift: 0 });
   const [dock] = useState(createDockHeight);
   const roomNow = useCallback(() => {
@@ -218,31 +211,7 @@ export function useFollowEnd({
         : { ...unseenBelow(scrollRows, seenKey, seenPostedId), working: writingKey ? writingKey.split(" ") : [] },
     [atEnd, scrollRows, seenKey, seenPostedId, writingKey],
   );
-  // On a page a routine's earlier reports of a day are a line each; in a thread every reply is its own.
-  const page = isPage(rowLook.style) && !isThread;
-  const reports = useMemo(
-    () => (page ? (m: Message) => linkThreads.has(m.id) || mentionsReader(m, myHandle) : null),
-    [page, linkThreads, myHandle],
-  );
-  const { shownRows, setPlacedDivider } = useShownRows({ rows, unseen, focused, openingKey, reports });
-  // The waiting requests in view once the list rests at its end, as far as it has measured what stands there.
-  const asksThere = useLatest(() => {
-    const now = asks.hasWaiting() ? roomNow() : null;
-    if (!now) return [];
-    const { state } = now;
-    const bottomAt = (index: number | undefined) => {
-      const top = index === undefined ? undefined : state.positionAtIndex(index);
-      const size = index === undefined ? undefined : state.sizeAtIndex(index);
-      return top === undefined || size === undefined ? null : top + size;
-    };
-    const end = bottomAt(shownRows.length - 1);
-    if (end === null) return [];
-    const bottomOf = (messageId: string) => {
-      const key = shownRows.find((r) => r.kind === "message" && r.message.id === messageId)?.key;
-      return key === undefined ? null : bottomAt(state.indexByKey(key));
-    };
-    return asksAtEnd(asks.waiting(), { bottomOf, end, room: now.height });
-  });
+  const { shownRows, setPlacedDivider } = useShownRows({ rows, unseen, focused, openingKey });
   // A long message someone else wrote, waiting to be measured and read from its top (see "Reading from the top").
   const toReadRef = useRef<string | null>(null);
   const toEnd = useCallback(() => {
@@ -254,12 +223,9 @@ export function useFollowEnd({
     toReadRef.current = null;
     setReadHold(false);
     setAtEnd(true);
-    if (movement.animated) {
-      setGlide((n) => n + 1);
-      asks.headFor(asksThere());
-    }
+    if (movement.animated) setGlide((n) => n + 1);
     afterLayout(aimed, () => void listRef.current?.scrollToEnd(movement));
-  }, [letGo, gap, toLatest, movement, asks, asksThere]);
+  }, [letGo, gap, toLatest, movement]);
 
   // The person is at the end of what they were reading (they scrolled there, or the list landed there): the list
   // follows again, and the round button, with nothing below to go to, goes.
@@ -331,9 +297,9 @@ export function useFollowEnd({
   useEffect(() => {
     prevKeysRef.current = rowKeys;
   }, [rowKeys]);
-  // The way to every message's time, in every look: a pull to the left (`swipe-time.tsx`).
+  // The way to the times in a conversation of bubbles (they hold none): a pull to the left (`swipe-time.tsx`).
   const timePull = useSharedValue(0);
-  const timePan = useSwipeTimePan(timePull, true, stillRows);
+  const timePan = useSwipeTimePan(timePull, timesOnPull(rowLook.style), stillRows);
   const isFresh = useCallback(
     (key: string) => {
       const t0 = freshRef.current.get(key);

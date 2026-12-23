@@ -16,7 +16,6 @@ import { afterLaunch } from "@/lib/after-launch";
 import { createApi, refreshCookieOnRefusal } from "@/lib/api";
 import { preconnectServer } from "@/lib/app-perf";
 import { authClient } from "@/lib/auth";
-import { drafts } from "@/lib/drafts";
 import { outboxStoreFor } from "@/lib/outbox";
 import { startPerfReports } from "@/lib/perf";
 import { serverUrl, usePlace } from "@/lib/server";
@@ -95,8 +94,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
       else if (!saved) {
         saved = true;
         void snapshot.flush();
-        // The last words typed, before a swipe in the app switcher closes the app.
-        drafts.flush();
       }
     });
     return () => {

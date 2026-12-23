@@ -350,6 +350,8 @@ export function ActivityScreen() {
   );
 }
 
+const ANDROID = Platform.OS === "android";
+
 /**
  * The filters' button in the bar: Material's filter mark on Android (the bulleted list read as "show as a list"), the
  * list's own glyph where iOS draws it in a pane (its bar's button is the system's symbol).
@@ -460,9 +462,8 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
         title={words.title}
         titleLines={2}
         time={when.short(asked)}
-        trailing={<Chip size="sm" label={words.badge} />}
+        trailing={<Chip size="sm" label={words.badge} tone="wait" />}
         sub={words.sub || null}
-        divider={divider}
       />
       {/* A person asks for more (ADR 0141): raised or refused right here, under the row. */}
       {card.kind === "limit" ? (
@@ -470,6 +471,8 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
           <UsageLimitActions n={n} />
         </View>
       ) : null}
+      {/* The list's hairline on iOS; Material's full-width lists draw none (as `ListRow`). */}
+      {divider && !ANDROID ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
     </View>
   );
 }
@@ -781,20 +784,17 @@ export const ActivityRow = memo(function ActivityRow({
             ? undefined
             : {
                 label: unread ? t("mobile.activity.markRead") : t("mobile.activity.markUnread"),
-                word: unread ? t("mobile.chats.swipe.read") : t("mobile.chats.swipe.unread"),
-                icon: unread ? "read" : "unread",
+                icon: unread ? "check" : "bell",
+                color: c.agent,
+                ink: c.onAgent,
                 onAction: toggleRead,
               }
         }
+        // On the green, the page's color reads in both themes (white in light, near black on dark's light green).
         right={
           busy
             ? undefined
-            : {
-                label: doneLabel,
-                ...(isDone ? { word: t("mobile.chats.swipe.restore") } : {}),
-                icon: isDone ? "undo" : "archive",
-                onAction: done,
-              }
+            : { label: doneLabel, icon: isDone ? "undo" : "archive", color: c.ok, ink: c.bg, onAction: done }
         }
       >
         <View style={{ backgroundColor: c.bg }}>
@@ -816,7 +816,6 @@ export const ActivityRow = memo(function ActivityRow({
             time={time}
             sub={second || null}
             subLines={restriction ? 0 : undefined}
-            divider={divider}
           />
         </View>
       </SwipeRow>
@@ -863,6 +862,8 @@ export const ActivityRow = memo(function ActivityRow({
           <UsageLimitActions n={n} />
         </View>
       ) : null}
+      {/* The list's hairline on iOS; Material's full-width lists draw none (as `ListRow`). */}
+      {divider && !ANDROID ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
     </View>
   );
 });
@@ -890,6 +891,7 @@ const styles = StyleSheet.create({
   cards: { paddingHorizontal: 16, paddingVertical: 6 },
   // What is decided right under a row starts at the row's words (the text column at 80), not under its face.
   change: { paddingLeft: LIST_INSET, paddingRight: 16, paddingBottom: 12 },
+  divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   more: { alignItems: "center", paddingTop: 20, paddingBottom: 8 },
 });
 

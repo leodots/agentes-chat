@@ -2,7 +2,7 @@ import { useChannelsPick } from "@agenteschat/client";
 import { groupFaceOf } from "@agenteschat/client/lib/group-conversations";
 import * as Clipboard from "expo-clipboard";
 import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
-import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, type TextLayoutEvent, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -25,6 +25,7 @@ import {
   IconTile,
   LivePause,
   RowPressable,
+  SheetClose,
   Text,
   ToggleSwitch,
   textLineOf,
@@ -81,7 +82,7 @@ export function ChannelTile({ channelId, icon, size = 36 }: { channelId?: string
     const channel = channelId ? list.find((ch) => ch.id === channelId) : undefined;
     return channel ? groupFaceOf(channel) : null;
   });
-  if (face) return <GroupFace agentIds={face.agentIds} personIds={face.personIds} size={size} />;
+  if (face) return <GroupFace agentIds={face.agentIds} personIds={face.personIds} count={face.count} size={size} />;
   return (
     <View
       style={[
@@ -316,11 +317,6 @@ export interface PushedHeaderProps {
   /** Over a sky cover: a clear bar, the back button over the art. */
   plate?: boolean;
   solid?: boolean;
-  /**
-   * iOS: what the system's back button says beside its arrow (a conversation's: how many others have something new);
-   * null: the arrow alone.
-   */
-  back?: string | null;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
   /**
@@ -396,7 +392,6 @@ function NativeHeader({
   action,
   plate = false,
   solid = true,
-  back,
   grouped = false,
   largeTitle = false,
   actions,
@@ -405,8 +400,6 @@ function NativeHeader({
   subtitleColor,
 }: PushedHeaderProps) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
-  const backWord = t("mobile.common.back");
   const scrollUnder = useScrollUnderPushedOptions();
   const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
   const text = typeof title === "string" ? title : "";
@@ -430,7 +423,9 @@ function NativeHeader({
   const wordOpens = action?.opens ?? false;
   const wordBusy = action?.busy ?? false;
   const actionOptions = useHeaderActionOptions({ right: actions, lead });
-  const hasActions = (actions?.length ?? 0) > 0 || lead != null;
+  // A sheet's first screen has its close on the bar's leading side (`SheetClose`), set with the buttons' options.
+  const closes = useContext(SheetClose) !== null;
+  const hasActions = (actions?.length ?? 0) > 0 || lead != null || closes;
   // Stable options: `setOptions` runs when the title or the presence of actions change, not on
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
@@ -440,10 +435,6 @@ function NativeHeader({
       // Said either way: the screen's options merge, so one set without it kept the large title an earlier render
       // turned on (an empty band over a view that draws none, a search that never folded the title away).
       ...(IOS ? { headerLargeTitleEnabled: largeTitle } : null),
-      // Said either way too, once a screen says what its back button carries.
-      ...(IOS && back !== undefined
-        ? { headerBackTitle: back ?? backWord, headerBackButtonDisplayMode: back ? "default" : "minimal" }
-        : null),
       ...(largeTitle && IOS
         ? { headerLargeTitleShadowVisible: false, headerLargeTitleStyle: { color: colors.ink } }
         : null),
@@ -513,8 +504,6 @@ function NativeHeader({
       scrollUnder,
       barTone,
       largeTitle,
-      back,
-      backWord,
       colors.ink,
       text,
       custom,

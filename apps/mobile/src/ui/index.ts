@@ -14,7 +14,7 @@ export { ComputerSky } from "@/sky/ComputerSky";
 export { Fuse, type FuseProps } from "@/sky/Fuse";
 export type { PlanState } from "@/sky/math";
 export { PlanTrack, type PlanTrackProps } from "@/sky/PlanTrack";
-export { PageSky, Sky, type SkyProps, WorkspaceSky } from "@/sky/Sky";
+export { Sky, type SkyProps, WorkspaceSky } from "@/sky/Sky";
 export { ACT_LINE } from "./ActLine";
 export { AppMark } from "./AppMark";
 export { Button, type ButtonProps, type ButtonVariant } from "./Button";
@@ -32,9 +32,9 @@ export {
   type SendHow,
 } from "./Composer";
 export { Count, type CountProps } from "./Count";
-export { DECISION_CLEAR, DecisionRow, useDecisionMade } from "./Decision";
+export { DECISION_CLEAR, DecisionEdges, DecisionKeys, DecisionRow } from "./Decision";
+export { DecisionMore } from "./DecisionMore";
 export { DiffView } from "./DiffView";
-export { DecisionEdges, DecisionKeys, DecisionMade, type DecisionOutcome } from "./decision-context";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export {
   EventPill,
@@ -45,10 +45,9 @@ export {
   EventPillText,
   EventPillUnderName,
 } from "./EventPill";
-export { CLICK_IN, FADE_IN, FADE_OUT, POP_IN, RISE_IN, risesIn } from "./entrances";
+export { CLICK_IN, FADE_IN, FADE_OUT, RISE_IN } from "./entrances";
 export { FacePile } from "./FacePile";
 export { type FilterItem, Filters, type FiltersProps } from "./Filters";
-export { focusField } from "./focus-field";
 export {
   besideFold,
   FOLD_GAP,
@@ -76,6 +75,7 @@ export {
   HeaderCapsule,
   type HeaderMenuItem,
   type SFSymbolName,
+  SheetClose,
   useHeaderActionOptions,
 } from "./headerActions";
 export { Icon, type IconName, type IconProps, type IconWeight } from "./Icon";
@@ -88,7 +88,7 @@ export { ItemRows } from "./ItemRows";
 export { ICON_NAMES } from "./icons.data";
 export { SF_SYMBOLS, sfSymbolOf, TILE_TINTS, type TileTint } from "./icons.sf";
 export { LargeTitleHead, useLargeTitleScroll } from "./LargeTitleHead";
-export { LargeTitleScreen, type LargeTitleScreenProps } from "./LargeTitleScreen";
+export { LargeTitleScreen, type LargeTitleScreenProps, TabFoot } from "./LargeTitleScreen";
 export { LineIcon, type LineIconProps } from "./LineIcon";
 export {
   LIST_AVATAR,
@@ -123,22 +123,12 @@ export { OPTION_ROW } from "./option-row";
 export { PictureCarousel, type PictureCarouselProps } from "./PictureCarousel";
 export { PictureEdge } from "./PictureEdge";
 export { PresenceBadge, type PresenceBadgeProps, WithPresence } from "./PresenceBadge";
-export {
-  PRESS_DELAY,
-  PRESS_IN,
-  PRESS_OUT,
-  PressScale,
-  type PressScaleProps,
-  ROW_PRESS_DELAY,
-} from "./PressScale";
+export { PRESS_IN, PRESS_OUT, PressScale, type PressScaleProps, ROW_PRESS_DELAY } from "./PressScale";
 export { ProviderLogo, type ProviderLogoProps, ProviderStack } from "./ProviderLogo";
 export { PULL_TINT, PullOrbit } from "./PullOrbit";
-export { PAGE_X } from "./page";
 export { type BadgePresence, badgeCell } from "./presence-badge";
-export { type QuietTab, QuietTabs, type QuietTabsProps } from "./QuietTabs";
 export { RefreshControl } from "./RefreshControl";
 export { RoleMark } from "./RoleMark";
-export { RoomyPage, useRowSize } from "./RoomyPage";
 export { Row, type RowProps } from "./Row";
 export { ROW_CARD_INSET, RowAction } from "./RowAction";
 export { CheckMark, Disclosure, MenuMark, ROW_MARK } from "./RowMarks";
@@ -195,8 +185,7 @@ export { ToastHost, type ToastInput, useToast } from "./Toast";
 export { Toggle, type ToggleProps, ToggleSwitch } from "./Toggle";
 export { TOKEN_GAP, TOKEN_H, Token, type TokenProps, TokenWrap } from "./Token";
 export { DuoProvider, TwoPane, useFoldRoom, useWide, useWindowFold } from "./TwoPane";
-export { TabFoot, useOwnFoot } from "./tab-foot";
-export { TextCap, TextScaleProvider, useFontScale, useTextScale } from "./text-scale";
+export { TextScaleProvider, useFontScale, useTextScale } from "./text-scale";
 export {
   type AppColors,
   boxShadow,
@@ -219,5 +208,3 @@ export {
   useTransitionDone,
 } from "./transition";
 export { CHROME_MAX_SCALE, countStyle, type TypeStyle, typeScale } from "./type-scale";
-export { useChanges } from "./useChanges";
-export { useLeaving } from "./useLeaving";

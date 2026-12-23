@@ -17,15 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  Text as RNText,
-  type ScrollEvent,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Platform, type ScrollEvent, StyleSheet, useWindowDimensions, View } from "react-native";
 import { KeyboardEvents, type useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   type SharedValue,
@@ -34,7 +26,6 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { frameClock } from "@/agent/clock";
 import { useStillWhileScrolling } from "@/agent/live";
 import { StickerStageContext } from "@/agent/StickerCanvas";
 import { chatOpenShown } from "@/lib/perf";
@@ -43,8 +34,6 @@ import { useScreenReaderOn } from "@/lib/screen-reader";
 import { ProviderLogo, Text } from "@/ui";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
 import { SPACE } from "@/ui/rhythm";
-import { os } from "@/ui/Text";
-import { weightOn, weights } from "@/ui/type-scale";
 import { AgentSetupIntro } from "../../agents/setup/SetupCard";
 import { BrowserCard, BrowserRunCard } from "../../browser/BrowserCard";
 import { CodeOrigin } from "../../coding/Origin";
@@ -64,13 +53,10 @@ import { DATE_PILL_IDLE_MS, DatePill } from "../DatePill";
 import { composerLift } from "../dock-height";
 import { EventLine } from "../EventLine";
 import { IssueTakenLine } from "../issue-work";
-import { createLineFace } from "../line-leaves";
-import type { ListEnd } from "../list-end";
-import { dayInView, isPage, PAGE_DAY, PAGE_X } from "../logic";
-import { RowLookContext, useIsPage, useRhythm } from "../look";
+import { dayInView } from "../logic";
+import { RowLookContext, useRhythm } from "../look";
 import { MessageRow } from "../MessageRow";
 import { stickerRowsOnScreen } from "../media";
-import { holdWhileOpening } from "../opening-hold";
 import { PinnedLines } from "../PinsSheet";
 import { peekAgentOf } from "../peek";
 import { useRowMyHandle, useRowNamesComputers } from "../row-data";
@@ -81,13 +67,10 @@ import {
   appendedKeys,
   clampedOpeningEnd,
   followAtEnd,
-  isFling,
   listRevealMs,
-  passRoom,
   readFromTop,
   STICK_TO_END_THRESHOLD,
   scrollMotion,
-  whenAtEnd,
 } from "../scroll";
 import { StoppedRunsContext, StopsMovedOnContext } from "../stopped-runs";
 import { SwipeTimeFrame } from "../swipe-time";
@@ -95,7 +78,7 @@ import { JumpToMessageContext } from "../WorkLine";
 import { ChatMessage, type RowHands } from "./ChatMessage";
 import { ENTER } from "./constants";
 import { createValueStore, useLatest, useValueOf, type ValueStore } from "./hooks";
-import { type ListBox, placingEnd, REACH_LAST, REACH_SETTLED, reachOf, showsBar, whenIdle } from "./reach";
+import { type ListBox, placingEnd, REACH_LAST, REACH_SETTLED, reachOf, whenIdle } from "./reach";
 import {
   DIVIDER_KEY,
   dividerInPlace,
@@ -105,7 +88,6 @@ import {
   rowKey,
   rowType,
   STICKER_VIEW,
-  tailKeyOf,
   unreadKey,
 } from "./rows";
 import type { ChatData } from "./useChatData";
@@ -113,14 +95,7 @@ import type { ChatRows, useRowReceipts } from "./useChatRows";
 import type { ConversationActions } from "./useConversationActions";
 import type { FollowEnd } from "./useFollowEnd";
 import type { KeepPlace } from "./useKeepPlace";
-import {
-  FooterAwayContext,
-  type LineEnd,
-  LineEndContext,
-  WORK_FOOTER,
-  type WorkLine,
-  WorkLineContext,
-} from "./work-line";
+import { FooterAwayContext, WORK_FOOTER, type WorkLine, WorkLineContext } from "./work-line";
 
 /** A row the list takes to the top of the room (a long reply's start, the "Novas" line) sits this far under the bar. */
 const BAND_GAP = 8;
@@ -138,11 +113,6 @@ const PEEK = Platform.OS === "ios";
 const WAITING_FOR_SLIDE = createValueStore(false);
 /** The list shows by itself after this even if it never said it was placed (ms). */
 const SHOW_LIST_MS = 700;
-/**
- * And after this where it is still laying out its rows or on its way to the "Novas" line by then: a slow phone. Shown
- * sooner, it stood empty, or jumped to the line under the person's eyes. Its skeleton stands until then.
- */
-const SHOW_LIST_LATE_MS = 2500;
 /**
  * How long the threads' links and the agents' questions (rows the list waits for, `rowsComplete`) may hold the
  * conversation once its messages are in (ms): past it, it shows and a late one grows its row.
@@ -173,7 +143,6 @@ export function useListPlacement({
   meId,
   asks,
   keyboardAt,
-  keyboardMoves,
   settled,
   cachedSlide,
   hasPin,
@@ -190,7 +159,6 @@ export function useListPlacement({
   meId: string | null;
   asks: AskStore;
   keyboardAt: ReturnType<typeof useReanimatedKeyboardAnimation>;
-  keyboardMoves: ListEnd["keyboardMoves"];
   settled: boolean;
   cachedSlide: boolean;
   hasPin: boolean;
@@ -208,8 +176,6 @@ export function useListPlacement({
     | "dock"
     | "dragging"
     | "far"
-    | "glide"
-    | "gliding"
     | "letGo"
     | "listRef"
     | "movement"
@@ -244,8 +210,6 @@ export function useListPlacement({
     letGo,
     listRef,
     movement,
-    glide,
-    gliding,
     openedAt,
     openFrom,
     openingKey,
@@ -266,17 +230,14 @@ export function useListPlacement({
   // ── Requests out of view ──
   // A waiting request shows while 40 points of its card do in the list's band: below the floating header (a pinned
   // card already holds that room) and above the composer, which rides the keyboard less `lift` (its dock's offset).
-  // Nothing is out of view before the list is in its place (`inPlace`), so the line above the composer never flashes.
+  // Nothing is out of view before the list is placed at the end, so the line above the composer never flashes.
   const listFrame = useRef<ComponentRef<typeof View>>(null);
   const [listPlaced] = useState(() => createValueStore(false));
-  const inPlace = useRef(false);
   const askInsets = useCallback(() => {
-    // The list goes after the keyboard, a few frames late: a look on the way measured a card where it was against a
-    // field already elsewhere, and the line over the field came and went.
-    if (!inPlace.current || keyboardMoves()) return null;
+    if (!listPlaced.get()) return null;
     const keyboard = composerLift(keyboardAt.height.get(), keyboardAt.progress.get(), lift);
     return { top: hasPin ? 0 : headerHeight, bottom: dock.get() + keyboard };
-  }, [hasPin, headerHeight, lift, dock, keyboardAt, keyboardMoves]);
+  }, [hasPin, headerHeight, lift, dock, keyboardAt, listPlaced]);
   // A row with no card yet is out of view unless it is on the screen (its card comes in a moment). The rows the list
   // reaches far past the screen mount a few per frame (`patches/@legendapp%2Flist@3.9.2.patch`): one of them still
   // waiting to mount is out of view, never taken for one about to show its card.
@@ -289,29 +250,7 @@ export function useListPlacement({
     },
     [listRef, rowsRef],
   );
-  const { watch: watchList, lookNow } = useAskWatch(asks, {
-    frame: () => listFrame.current,
-    scrolls: () => {
-      const list = listRef.current;
-      const content = list?.getNativeScrollRef()?.getInnerViewRef();
-      return list && content ? { content, at: list.getState().scroll } : null;
-    },
-    insets: askInsets,
-    drawn: askDrawn,
-    going: () => gliding.current || (listRef.current?.getState().isGlidingToEnd ?? false),
-  });
-  // A glide's time is over, or the keyboard rests: one more look, with nothing under way.
-  useEffect(() => {
-    if (glide === 0) watchList();
-  }, [glide, watchList]);
-  useEffect(() => {
-    const rests = (["keyboardDidShow", "keyboardDidHide"] as const).map((at) =>
-      KeyboardEvents.addListener(at, () => watchList()),
-    );
-    return () => {
-      for (const rest of rests) rest.remove();
-    };
-  }, [watchList]);
+  const watchList = useAskWatch(asks, { frame: () => listFrame.current, insets: askInsets, drawn: askDrawn });
   const farAt = useRef(0);
   const farTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const checkFar = useCallback(() => {
@@ -374,7 +313,6 @@ export function useListPlacement({
   const revealDuration = useLatest(() => listRevealMs(movement, Platform.OS === "ios" && !settled));
   // Until then the conversation's skeleton stands where the messages will (`ChatSkeleton`), and leaves as they fade in.
   const placed = useValueOf(cachedSlide ? WAITING_FOR_SLIDE : listPlaced);
-  useEffect(() => holdWhileOpening(listPlaced, frameClock.holdIdle), [listPlaced]);
   // Opening at the latest message (no "Novas" line to open at, no message asked for): set once the lists say so.
   const opensAtEnd = useRef(false);
   const revealing = useRef(false);
@@ -386,7 +324,6 @@ export function useListPlacement({
       const duration = revealDuration();
       listShown.value = duration ? withTiming(1, { duration }) : 1;
       listPlaced.set(true);
-      inPlace.current = true;
       watchList();
       chatOpenShown();
       // Measuring builds only: how long it took to show, and a scripted scroll when a bench link asked (`perf-bench`).
@@ -396,41 +333,37 @@ export function useListPlacement({
       show();
       return;
     }
-    // Opening at its latest message, it shows only once it sits at its end (nearly every opening finds it there):
-    // nothing of it moves under the person's eyes. Measuring builds note how far from it it was (`perf-bench`).
-    let looks = 0;
-    const atEnd = (there: () => void) =>
-      whenAtEnd({
-        gap: () => {
-          const gap = listRef.current?.getState().distanceFromEnd;
-          if (PERF_BENCH) noteChatOpeningValue(`endGap${looks++}`, gap);
-          return gap;
-        },
-        go: () => void listRef.current?.scrollToEnd({ animated: false }),
-        there,
+    // Opening at its latest message, it shows only once it sits at its end. Already there as it says it is placed (the
+    // list opens at its end by itself: every opening measured found it there), it shows at once. Not yet, it is taken
+    // there three times over two frames: the list says it is placed a frame before iOS applies its last adjustment
+    // (Legend List #600), and a row measured late moves the end. Nothing of it moves under the person's eyes. Measuring
+    // builds note how far from its end it was before each (`perf-bench`).
+    const endGap = (name: string) => noteChatOpeningValue(name, listRef.current?.getState().distanceFromEnd);
+    if (PERF_BENCH) endGap("endGap0");
+    const gap = listRef.current?.getState().distanceFromEnd;
+    if (typeof gap === "number" && Math.abs(gap) < 1) {
+      show();
+      return;
+    }
+    void listRef.current?.scrollToEnd({ animated: false });
+    requestAnimationFrame(() => {
+      if (PERF_BENCH) endGap("endGap1");
+      void listRef.current?.scrollToEnd({ animated: false });
+      requestAnimationFrame(() => {
+        if (PERF_BENCH) endGap("endGap2");
+        void listRef.current?.scrollToEnd({ animated: false });
+        show();
       });
-    atEnd(() => {
-      // A request out of view there brings its pill over the field, and the pill takes room from the list: both before
-      // anything shows, or the conversation opened and moved up a moment later.
-      inPlace.current = true;
-      lookNow();
-      if (asks.getAway()) requestAnimationFrame(() => atEnd(show));
-      else show();
     });
-  }, [asks, listShown, listPlaced, watchList, lookNow, listRef, revealDuration]);
+  }, [listShown, listPlaced, watchList, listRef, revealDuration]);
   // Shown by `SHOW_LIST_MS` whatever happened (measuring builds say so: `perf-bench`).
   const revealLate = useCallback(() => {
     if (PERF_BENCH && !revealing.current) markChatOpening("revealLate");
     revealList();
   }, [revealList]);
-  const listReady = useRef(false);
-  const goingToLine = useRef(false);
   useEffect(() => {
     if (!showList) return;
-    let timer = setTimeout(() => {
-      if (listReady.current && !goingToLine.current) revealLate();
-      else timer = setTimeout(revealLate, SHOW_LIST_LATE_MS - SHOW_LIST_MS);
-    }, SHOW_LIST_MS);
+    const timer = setTimeout(revealLate, SHOW_LIST_MS);
     return () => clearTimeout(timer);
   }, [showList, revealLate]);
 
@@ -453,9 +386,11 @@ export function useListPlacement({
   const openingLine = initial.current ?? null;
   opensAtEnd.current = openFrom === null && !focusId;
   // The list laid out (`onReady`) shows only once where it opens is settled: placed at its end and taken to the line
-  // after, it showed its end and then jumped. `SHOW_LIST_LATE_MS` still shows it whatever happens.
+  // after, it showed its end and then jumped. `SHOW_LIST_MS` still shows it whatever happens.
+  const listReady = useRef(false);
   const checkInitialLine = useRef<(() => void) | null>(null);
   const atReadDone = useRef(false);
+  const goingToLine = useRef(false);
   // The rows' own reads (`rowsComplete`) hold it no longer than `ROWS_WAIT_MS` once the messages are in.
   const rowsWaitOver = useRef(false);
   const revealOpened = useCallback(() => {
@@ -705,7 +640,6 @@ export function useListPlacement({
   }, [showList, watchList, listRef]);
 
   return {
-    isPlaced: listPlaced.get,
     listFade,
     listFrame,
     listScroll,
@@ -793,7 +727,6 @@ export function ChatList({
   timePull,
   timePan,
   attachList,
-  listRef,
   listScroll,
   shownRows,
   readHold,
@@ -806,7 +739,6 @@ export function ChatList({
   onListScroll,
   lift,
   listEnd,
-  listFloor,
   listPad,
   hasPin,
   topEdge,
@@ -844,7 +776,6 @@ export function ChatList({
     | "movement"
     | "glide"
     | "releaseAtEnd"
-    | "listRef"
     | "openedMessages"
     | "timePull"
     | "timePan"
@@ -883,7 +814,6 @@ export function ChatList({
     attachList: (list: LegendListRef | null) => void;
     lift: number;
     listEnd: SharedValue<number>;
-    listFloor: SharedValue<number>;
     listPad: ComponentProps<typeof ConversationList>["contentContainerStyle"];
     hasPin: boolean;
     /** What lies over the conversation under its floating day: the soft edge under the header (`EdgeBlur`). */
@@ -898,7 +828,7 @@ export function ChatList({
   });
   const { t, language, fontScale } = useRowEnv();
   const [estimatedItemSize] = useState(() =>
-    openingRowSize(shownRows, openingSize, fontScale, rowLook, openingLine?.index),
+    openingRowSize(shownRows, openingSize, fontScale, rowLook.text, openingLine?.index),
   );
   if (PERF_BENCH) noteChatOpeningValue("estimatedItemSize", estimatedItemSize);
   const c = useColors();
@@ -915,11 +845,10 @@ export function ChatList({
   // The list's reach once it shows and the push has ended: one step per idle moment up to a screen's height
   // (`reachOf`). A drag before it is there takes it there at once (`onDragStart`), so a fling never outruns the rows.
   const [reachStep, setReachStep] = useState(0);
-  // Opened at its end, the conversation measures the rows its reach takes in just after the push, on both systems. Keep
-  // the last bubble still as those estimates become real sizes: followed with a glide, it drifted by their difference a
-  // second after it showed. Only remember its key.
+  // A full-screen iPhone opening at its end can measure more rows just after the push.
+  // Keep the last bubble still as those estimates become real sizes. Only remember its key.
   const last = shownRows.at(-1)?.key;
-  const [firstEnd] = useState(() => (openingLine ? undefined : last));
+  const [firstEnd] = useState(() => (openingSize && !openingLine && !settled ? last : undefined));
   const lastStep = firstEnd === undefined ? REACH_LAST : REACH_SETTLED;
   const placing = placingEnd(reachStep, firstEnd, last, glide);
   useEffect(() => {
@@ -979,72 +908,38 @@ export function ChatList({
     },
     [stickers, topDay],
   );
-  const page = isPage(rowLook.style);
   // A day's line in the list: faint words, or over a background a glass plate they read on (as the floating date's).
   const dayLine = useCallback(
-    (words: string, { at = false, day }: { at?: boolean; day?: string } = {}) => {
-      // A time line (`at`): regular weight, with a little more air above and under it. On a page every one of them
-      // heads what follows: the most air on it, less under it, the day itself in semibold.
-      const room = page
-        ? { marginTop: PAGE_DAY.above, marginBottom: PAGE_DAY.under - rhythm.turn }
-        : { marginTop: rhythm.turn + (at ? TIME_LINE_AIR : 0), marginBottom: at ? TIME_LINE_AIR : 0 };
-      const said = page && day ? <DayWords words={words} day={day} /> : words;
+    (words: string, at = false) => {
+      // A time line (bubbles, `at`): the page's regular weight, with a little more air above and under it.
+      const room = { marginTop: rhythm.turn + (at ? TIME_LINE_AIR : 0), marginBottom: at ? TIME_LINE_AIR : 0 };
       return walled ? (
         <View style={[styles.dayPlate, room, { backgroundColor: c.glass, borderColor: c.line2 }]}>
           <Text variant="footnote" tone="muted" style={[styles.dayOn, at && styles.dayAt]}>
-            {said}
+            {words}
           </Text>
         </View>
       ) : (
-        <Text variant="footnote" tone={page ? "muted" : "faint"} style={[styles.day, room, at && styles.dayAt]}>
-          {said}
+        <Text variant="footnote" tone="faint" style={[styles.day, room, at && styles.dayAt]}>
+          {words}
         </Text>
       );
     },
-    [walled, page, rhythm.turn, c.glass, c.line2],
+    [walled, rhythm.turn, c.glass, c.line2],
   );
   // The browser's and the picture's rows: one style object while the inset and the rhythm hold.
   const cardRow = useMemo(
-    () => [{ paddingLeft: quiet, paddingRight: page ? PAGE_X : SPACE[4], marginTop: rhythm.turn }],
-    [quiet, page, rhythm.turn],
+    () => [styles.browserRow, { paddingLeft: quiet, marginTop: rhythm.turn }],
+    [quiet, rhythm.turn],
   );
-  // Mine at the end of a page: only that row says its time and who saw it, so only it is told.
-  const tailKey = useMemo(() => (page ? tailKeyOf(shownRows) : null), [page, shownRows]);
-  // The working line after the last row, as it leaves (`WorkFooter`).
-  const lineEnd = useMemo<LineEnd>(
-    () => ({
-      face: createLineFace(),
-      length: () => listRef.current?.getState().contentLength ?? 0,
-      onRows: (run) => listRef.current?.getState().listen("totalSize", run) ?? (() => {}),
-      pass: (room, there) => {
-        if (dragging.current) {
-          there();
-          return () => {};
-        }
-        return passRoom(room, {
-          gap: () => listRef.current?.getState().distanceFromEnd,
-          go: () => {
-            const at = listRef.current?.getState();
-            if (at) listScroll.current?.scrollTo({ y: at.scroll + at.distanceFromEnd - room, animated: true });
-          },
-          there,
-        });
-      },
-    }),
-    [listRef, listScroll, dragging],
-  );
-  // On a page that names who speaks, a reply starts with the face its working line had, in the same place.
-  const sameFace = page && rowLook.faces && rowLook.names;
 
   const renderItem = useCallback(
     ({ item }: { item: Row }) => {
       switch (item.kind) {
-        case "day": {
-          const day = when.day(item.iso);
+        case "day":
           return item.at
-            ? dayLine(t("mobile.chat.dayAt", { day, time: when.time(item.iso) }), { at: true, day })
-            : dayLine(day);
-        }
+            ? dayLine(t("mobile.chat.dayAt", { day: when.day(item.iso), time: when.time(item.iso) }), true)
+            : dayLine(when.day(item.iso));
         case "marker":
           return dayLine(item.text);
         case "origin":
@@ -1115,9 +1010,7 @@ export function ChatList({
           return (
             <ChatMessage
               item={item}
-              fresh={
-                isFresh(item.key) && !(sameFace && !item.grouped && lineEnd.face.has(item.message.author.id ?? null))
-              }
+              fresh={isFresh(item.key)}
               lit={item.message.id === flashId}
               isThread={isThread}
               meId={meId}
@@ -1131,7 +1024,6 @@ export function ChatList({
               }
               markReceipt={item.message.id === markAt ? receipt : undefined}
               seenBy={item.message.id === seenId ? seenBy : undefined}
-              tail={item.key === tailKey}
               fanReceipt={receipts[item.message.id]}
               line={item.message.id === receiptId}
               lineReceipt={item.message.id === receiptId ? receipt : undefined}
@@ -1151,14 +1043,11 @@ export function ChatList({
       isThread,
       channelId,
       isFresh,
-      sameFace,
-      lineEnd,
       receiptId,
       receipt,
       markAt,
       seenId,
       seenBy,
-      tailKey,
       connectInline,
       consultFolds,
       flashId,
@@ -1196,13 +1085,11 @@ export function ChatList({
     // The keys may follow the finger now: the list keeps its room until the move that ends the drag.
     keyboardDragStarted();
   }, [showDay, still, keyboardDragStarted, dragging, takeOver, pausePreparation, lastStep]);
-  const letGoAt = useRef(Number.NEGATIVE_INFINITY);
   const onGlide = useCallback(() => {
     still.hold();
-    pausePreparation();
-    if (!isFling(performance.now(), letGoAt.current)) return;
     showDay();
     dragging.current = true;
+    pausePreparation();
   }, [showDay, still, dragging, pausePreparation]);
   const onScrollSettled = useCallback(() => {
     still.settle();
@@ -1212,10 +1099,6 @@ export function ChatList({
     keyboardDragSettled();
     resumePreparation();
   }, [releaseAtEnd, hideDay, still, dragging, keyboardDragSettled, resumePreparation]);
-  const onDragEnd = useCallback(() => {
-    letGoAt.current = performance.now();
-    onScrollSettled();
-  }, [onScrollSettled]);
   // A push can detach the list during a fling without delivering its final scroll event. Release the shared
   // animation clock and the keyboard here too. Coming back should resume preparation at the same reading position.
   useEffect(() => {
@@ -1292,74 +1175,69 @@ export function ChatList({
                     <OpenedMessagesContext.Provider value={openedMessages}>
                       <WorkLineContext.Provider value={workLine}>
                         <FooterAwayContext.Provider value={far}>
-                          <LineEndContext.Provider value={lineEnd}>
-                            <SwipeTimeFrame pull={timePull} gesture={timePan}>
-                              <ConversationList
-                                ref={attachList}
-                                refScrollView={listScroll}
-                                style={styles.grow}
-                                data={shownRows}
-                                keyExtractor={rowKey}
-                                getItemType={rowType}
-                                renderItem={renderItem}
-                                // The list redraws mounted rows only when this changes (`rowsVersion`).
-                                extraData={rowsVersion}
-                                estimatedItemSize={estimatedItemSize}
-                                // Start with the viewport we already measured. Placement still waits for onReady
-                                // and the read position, so the list never shows the estimated scroll offset.
-                                {...(openingSize ? { showImmediately: true, estimatedListSize: openingSize } : {})}
-                                drawDistance={reachOf(reachStep, windowHeight)}
-                                // Start at the unread line when it is known. Short conversations still sit at the bottom.
-                                {...(openingLine ? { initialScrollIndex: openingLine } : { initialScrollAtEnd: true })}
-                                alignItemsAtEnd
-                                // New messages, a reply growing word by word and the working line (the footer,
-                                // whose size the list follows too) keep the end in view, but only while the
-                                // person is near it, and never while newer messages wait to load under one
-                                // opened far up (`gap`).
-                                maintainScrollAtEnd={followAtEnd(movement, readHold, gap, placing)}
-                                maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
-                                // Older pages above and rows changing size keep what is on screen still.
-                                maintainVisibleContentPosition
-                                // Our own insets, never the system's (the keyboard library's advice for chat
-                                // lists): the bar's room is the content's top padding, the indicator kept below
-                                // the bar.
-                                contentInsetAdjustmentBehavior="never"
-                                automaticallyAdjustContentInsets={false}
-                                scrollIndicatorInsets={listIndicator}
-                                showsVerticalScrollIndicator={showsBar(Platform.OS, reachStep)}
-                                // Still while a sheet or the agent's computer covers the conversation.
-                                freeze={freeze}
-                                onReady={onListReady}
-                                onStartReached={loadOlder}
-                                onEndReached={gap ? loadNewer : undefined}
-                                // A look at the waiting requests' cards and the live rows, once a frame and only
-                                // while there is one.
-                                onScroll={onListScroll}
-                                onViewableItemsChanged={onViewable}
-                                viewabilityConfig={STICKER_VIEW}
-                                onScrollBeginDrag={onDragStart}
-                                onScrollEndDrag={onDragEnd}
-                                onMomentumScrollBegin={onGlide}
-                                onMomentumScrollEnd={onScrollSettled}
-                                onStartReachedThreshold={PAGE_AHEAD_SCREENS}
-                                onEndReachedThreshold={PAGE_AHEAD_SCREENS}
-                                keyboardDismissMode="interactive"
-                                keyboardShouldPersistTaps="handled"
-                                keyboardOffset={lift}
-                                // The dock's height (the connection, a request out of view, the reply bar) and
-                                // the keyboard move the conversation only at its end. Above it nothing moves:
-                                // with the library's default the words being read shifted each time the dock
-                                // changed, under the person's finger.
-                                keyboardLiftBehavior="whenAtEnd"
-                                contentInsetEndAdjustment={listEnd}
-                                // The most of the room a change goes in under, when it must move nothing by itself.
-                                blankSpace={listFloor}
-                                contentContainerStyle={listPad}
-                                ListHeaderComponent={listHeader}
-                                ListFooterComponent={WORK_FOOTER}
-                              />
-                            </SwipeTimeFrame>
-                          </LineEndContext.Provider>
+                          <SwipeTimeFrame pull={timePull} gesture={timePan}>
+                            <ConversationList
+                              ref={attachList}
+                              refScrollView={listScroll}
+                              style={styles.grow}
+                              data={shownRows}
+                              keyExtractor={rowKey}
+                              getItemType={rowType}
+                              renderItem={renderItem}
+                              // The list redraws mounted rows only when this changes (`rowsVersion`).
+                              extraData={rowsVersion}
+                              estimatedItemSize={estimatedItemSize}
+                              // Start with the viewport we already measured. Placement still waits for onReady
+                              // and the read position, so the list never shows the estimated scroll offset.
+                              {...(openingSize ? { showImmediately: true, estimatedListSize: openingSize } : {})}
+                              drawDistance={reachOf(reachStep, windowHeight)}
+                              // Start at the unread line when it is known. Short conversations still sit at the bottom.
+                              {...(openingLine ? { initialScrollIndex: openingLine } : { initialScrollAtEnd: true })}
+                              alignItemsAtEnd
+                              // New messages, a reply growing word by word and the working line (the footer,
+                              // whose size the list follows too) keep the end in view, but only while the
+                              // person is near it, and never while newer messages wait to load under one
+                              // opened far up (`gap`).
+                              maintainScrollAtEnd={followAtEnd(movement, readHold, gap, placing)}
+                              maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
+                              // Older pages above and rows changing size keep what is on screen still.
+                              maintainVisibleContentPosition
+                              // Our own insets, never the system's (the keyboard library's advice for chat
+                              // lists): the bar's room is the content's top padding, the indicator kept below
+                              // the bar.
+                              contentInsetAdjustmentBehavior="never"
+                              automaticallyAdjustContentInsets={false}
+                              scrollIndicatorInsets={listIndicator}
+                              // Still while a sheet or the agent's computer covers the conversation.
+                              freeze={freeze}
+                              onReady={onListReady}
+                              onStartReached={loadOlder}
+                              onEndReached={gap ? loadNewer : undefined}
+                              // A look at the waiting requests' cards and the live rows, once a frame and only
+                              // while there is one.
+                              onScroll={onListScroll}
+                              onViewableItemsChanged={onViewable}
+                              viewabilityConfig={STICKER_VIEW}
+                              onScrollBeginDrag={onDragStart}
+                              onScrollEndDrag={onScrollSettled}
+                              onMomentumScrollBegin={onGlide}
+                              onMomentumScrollEnd={onScrollSettled}
+                              onStartReachedThreshold={PAGE_AHEAD_SCREENS}
+                              onEndReachedThreshold={PAGE_AHEAD_SCREENS}
+                              keyboardDismissMode="interactive"
+                              keyboardShouldPersistTaps="handled"
+                              keyboardOffset={lift}
+                              // The dock's height (the connection, a request out of view, the reply bar) and
+                              // the keyboard move the conversation only at its end. Above it nothing moves:
+                              // with the library's default the words being read shifted each time the dock
+                              // changed, under the person's finger.
+                              keyboardLiftBehavior="whenAtEnd"
+                              contentInsetEndAdjustment={listEnd}
+                              contentContainerStyle={listPad}
+                              ListHeaderComponent={listHeader}
+                              ListFooterComponent={WORK_FOOTER}
+                            />
+                          </SwipeTimeFrame>
                         </FooterAwayContext.Provider>
                       </WorkLineContext.Provider>
                     </OpenedMessagesContext.Provider>
@@ -1394,30 +1272,13 @@ function OlderRow({ loading, failed, onRetry }: { loading: boolean; failed: bool
   );
 }
 
-/** A day and what follows it on a page's line ("Today 15:35"): the day in semibold, the time after it as it is. */
-function DayWords({ words, day }: { words: string; day: string }) {
-  const at = words.indexOf(day);
-  if (at < 0) return <>{words}</>;
-  return (
-    <>
-      {words.slice(0, at)}
-      <RNText style={styles.dayName}>{day}</RNText>
-      {words.slice(at + day.length)}
-    </>
-  );
-}
-
 /** "Novas": before the first message that arrived while the person read above, until they leave the conversation. */
 const UnseenLine = memo(function UnseenLine() {
   const { t } = useRowEnv();
   const rhythm = useRhythm();
-  const page = useIsPage();
   const c = useColors();
   return (
-    <View
-      style={[styles.unseen, { marginTop: rhythm.turn, marginHorizontal: page ? PAGE_X : SPACE[4] }]}
-      accessibilityRole="text"
-    >
+    <View style={[styles.unseen, { marginTop: rhythm.turn }]} accessibilityRole="text">
       <Text variant="caption" style={[styles.unseenText, { color: c.agent }]}>
         {t("mobile.chat.unseen.divider")}
       </Text>
@@ -1440,12 +1301,11 @@ function DayPill({ day, ...pill }: Omit<ComponentProps<typeof DatePill>, "day"> 
 
 const styles = StyleSheet.create({
   // Under the agent's words, like a card on its message.
+  browserRow: { paddingRight: 16 },
   codingProgress: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
   grow: { flex: 1 },
   day: { alignSelf: "center", textAlign: "center", fontWeight: "600" },
   dayAt: { fontWeight: "400" },
-  // Raw text inside the line's own: Material's medium on Android, which the kit's text says for itself only.
-  dayName: { fontWeight: weightOn(os, weights.semibold) },
   // A day's line over a background: a small glass plate (as the design's).
   dayPlate: {
     alignSelf: "center",
@@ -1456,7 +1316,7 @@ const styles = StyleSheet.create({
   },
   dayOn: { textAlign: "center", fontWeight: "600" },
   older: { height: OLDER_ROW, alignItems: "center", justifyContent: "center" },
-  unseen: { flexDirection: "row", alignItems: "center", gap: 10 },
+  unseen: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16 },
   unseenText: { fontWeight: "700" },
   unseenRule: { flex: 1, height: StyleSheet.hairlineWidth * 2, opacity: 0.45 },
 });

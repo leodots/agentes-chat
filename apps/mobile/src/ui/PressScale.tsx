@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { haptics } from "./haptics";
-import { heldTouch } from "./held-touch";
 import { rippleOf } from "./ripple";
 import { motion, useTheme } from "./theme";
 
@@ -145,7 +144,6 @@ function PressTarget({
           ? {
               onLongPress: (e: Parameters<NonNullable<PressableProps["onLongPress"]>>[0]) => {
                 haptics.medium();
-                heldTouch.set(true);
                 onLongPress(e);
               },
             }

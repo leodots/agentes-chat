@@ -21,7 +21,6 @@ export function TeamStalledLine() {
   const raise = () => router.push((paused.length === 1 ? `/agent/${first.id}` : "/usage") as never);
   return (
     <Notice
-      floats
       icon="pause"
       action={
         can(org, "manage_agents") ? { label: t("notifications.teamWatch.act.budget"), onPress: raise } : undefined

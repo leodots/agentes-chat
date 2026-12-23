@@ -117,12 +117,9 @@
     "search": "Szukaj",
     "withCount": "{{label}}, {{count}}"
   },
-  "menu": {
-    "title": "Menu",
-    "close": "Zamknij menu",
-    "more": "Więcej",
-    "allWorkspaces": "Zobacz wszystkie",
-    "unreadElsewhere": "Nieprzeczytane w innych przestrzeniach roboczych"
+  "dock": {
+    "goTo": "Przejdź do",
+    "goToWaiting": "{{label}}, {{waiting}}"
   },
   "home": {
     "greeting": {
@@ -221,7 +218,6 @@
       "kept": "Pokazujemy to, co było już w aplikacji."
     },
     "favorites": "Ulubione",
-    "firstWidget": "Dodaj swój pierwszy widżet",
     "recent": "Ostatnie",
     "view": {
       "title": "Pokaż rozmowy",
@@ -232,7 +228,6 @@
     },
     "seeAll": "Zobacz wszystkie czaty",
     "splitEmpty": "Tutaj otwierają się Twoje czaty.",
-    "draft": "Wersja robocza:",
     "wait": {
       "verb": {
         "approval": "potrzebuje twojej zgody",
@@ -280,20 +275,7 @@
     "waitIn": "w {{where}}",
     "swipe": {
       "mute": "Wycisz",
-      "unmute": "Odcisz",
-      "favorite": "Ulubione",
-      "read": "Czytane",
-      "unread": "Nieczytane",
-      "restore": "Przywróć"
-    },
-    "mutedMark": "wyciszony",
-    "filter": {
-      "label": "Które czaty pokazać",
-      "all": "Wszystkie",
-      "unread": "Nieprzeczytane",
-      "waiting": "Czekają",
-      "noUnread": "Wszystko przeczytane",
-      "noWaiting": "Nic na ciebie nie czeka"
+      "unmute": "Włącz dźwięk"
     },
     "first": {
       "title": "Zacznij od pierwszego agenta",
@@ -419,6 +401,9 @@
     "headerAgent": "{{who}}. Otwórz profil",
     "headerChannel": "{{who}}. Opcje",
     "headerMembers": "{{who}}. Zobacz, kto tu jest",
+    "inPortrait": "Na zdjęciu grupy",
+    "otherParticipants": "Pozostali uczestnicy ({{count}})",
+    "seeParticipants": "Zobacz wszystkich uczestników ({{count}})",
     "switchHint": "Przytrzymaj, aby przełączyć rozmowę",
     "switchTitle": "Przełącz rozmowę",
     "switchSearch": "Szukaj rozmów",
@@ -1819,16 +1804,6 @@
       "approval": "czeka na ciebie",
       "question": "czeka na twoją odpowiedź",
       "mission": "czeka na twoją ocenę"
-    },
-    "waitLead": {
-      "approval": "Czeka na twoją zgodę:",
-      "question": "Pyta:",
-      "mission": "Czeka na twoją ocenę:"
-    },
-    "waitLeadBy": {
-      "approval": "{{name}} czeka na twoją zgodę:",
-      "question": "{{name}} pyta:",
-      "mission": "{{name}} czeka na twoją ocenę:"
     },
     "doingLabel": "pracuje: {{what}}",
     "first": {

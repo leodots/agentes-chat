@@ -99,12 +99,9 @@
     "search": "Cari",
     "withCount": "{{label}}, {{count}}"
   },
-  "menu": {
-    "title": "Menu",
-    "close": "Tutup menu",
-    "more": "Lainnya",
-    "allWorkspaces": "Lihat semua",
-    "unreadElsewhere": "Belum dibaca di ruang kerja lain"
+  "dock": {
+    "goTo": "Pergi ke",
+    "goToWaiting": "{{label}}, {{waiting}}"
   },
   "home": {
     "greeting": {
@@ -203,7 +200,6 @@
       "kept": "Menampilkan yang sudah ada di aplikasi."
     },
     "favorites": "Favorit",
-    "firstWidget": "Tambahkan widget pertamamu",
     "recent": "Terbaru",
     "view": {
       "title": "Tampilkan percakapan",
@@ -214,7 +210,6 @@
     },
     "seeAll": "Lihat semua obrolan",
     "splitEmpty": "Obrolanmu terbuka di sini.",
-    "draft": "Draf:",
     "wait": {
       "verb": {
         "approval": "butuh persetujuanmu",
@@ -256,20 +251,7 @@
     "waitIn": "di {{where}}",
     "swipe": {
       "mute": "Bisukan",
-      "unmute": "Bunyikan",
-      "favorite": "Favorit",
-      "read": "Dibaca",
-      "unread": "Blm dibaca",
-      "restore": "Pulihkan"
-    },
-    "mutedMark": "dibisukan",
-    "filter": {
-      "label": "Chat yang ditampilkan",
-      "all": "Semua",
-      "unread": "Belum dibaca",
-      "waiting": "Menunggu",
-      "noUnread": "Semua sudah dibaca",
-      "noWaiting": "Tidak ada yang menunggumu"
+      "unmute": "Bunyikan"
     },
     "first": {
       "title": "Mulai dengan agen pertamamu",
@@ -377,6 +359,9 @@
     "headerAgent": "{{who}}. Buka profil",
     "headerChannel": "{{who}}. Opsi",
     "headerMembers": "{{who}}. Lihat siapa saja di sini",
+    "inPortrait": "Di foto grup",
+    "otherParticipants": "Peserta lainnya ({{count}})",
+    "seeParticipants": "Lihat semua peserta ({{count}})",
     "switchHint": "Tahan untuk berganti percakapan",
     "switchTitle": "Ganti percakapan",
     "switchSearch": "Cari percakapan",
@@ -1525,16 +1510,6 @@
       "approval": "menunggumu",
       "question": "menunggu jawabanmu",
       "mission": "menunggu tinjauanmu"
-    },
-    "waitLead": {
-      "approval": "Butuh persetujuanmu:",
-      "question": "Bertanya:",
-      "mission": "Butuh tinjauanmu:"
-    },
-    "waitLeadBy": {
-      "approval": "{{name}} butuh persetujuanmu:",
-      "question": "{{name}} bertanya:",
-      "mission": "{{name}} butuh tinjauanmu:"
     },
     "doingLabel": "sedang bekerja: {{what}}",
     "first": {

@@ -104,7 +104,6 @@ import { CoverBarBackdrop, CoverParallax, useCoverScroll, useScrollFade } from "
 import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
-import { closeWaitingRows } from "@/ui/swipe-open";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { BRAIN_LIST, opensAgentBrain } from "../ai/brain-flow";
 import { openAgentBrain, openConnectAi } from "../ai/NoAiCard";
@@ -180,8 +179,6 @@ import { PerformanceSection } from "./PerformanceSection";
 import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
-/** A row left open on its key closes as the page moves. */
-const onDrag = () => void closeWaitingRows();
 const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
 const NOTEBOOK_LIMIT = { max: FIELD_LIMITS.notebook };
 
@@ -479,11 +476,12 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         right={{
           label: t("mobile.intentAgents.knows.forget"),
           icon: "trash",
-          danger: true,
+          color: c.danger,
+          ink: c.bg,
           onAction: () => forgetAsk(m),
         }}
       >
-        {/* The swipe's key stands under the row, so the row is opaque, in the list's own white. */}
+        {/* The swipe's pane shows under the row, so the row is opaque, in the list's own white. */}
         <View style={{ backgroundColor: c.raised }}>{row}</View>
       </SwipeRow>
     );
@@ -948,7 +946,6 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={onDrag}
         // The browser card's own text field: its buttons and the page take a tap with the keyboard up.
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -1391,9 +1388,6 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
                 name: m.origin?.name ?? t("memory.origin.someone"),
                 date: when.short(m.origin?.at ?? m.updatedAt),
               })}
-              {...(m.removable
-                ? { swiped: { label: t("mobile.intentAgents.knows.ruleRemove"), onPress: () => ask(m) } }
-                : {})}
             />
           );
           if (!m.removable) return <Fragment key={m.id}>{row}</Fragment>;
@@ -1403,7 +1397,8 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
               right={{
                 label: t("mobile.intentAgents.knows.ruleRemove"),
                 icon: "trash",
-                danger: true,
+                color: c.danger,
+                ink: c.bg,
                 onAction: () => ask(m),
               }}
             >

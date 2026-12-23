@@ -1,4 +1,4 @@
-import type { Approval, Message } from "@agenteschat/client";
+import type { Message } from "@agenteschat/client";
 import { actionCardOf } from "@agenteschat/client/lib/action-cards";
 import { messageProposalCards } from "@agenteschat/client/lib/proposals";
 
@@ -61,30 +61,6 @@ export interface AwayAsk {
   workTitle?: string;
 }
 
-/**
- * How long the front request stays in the dock once it stops waiting, its card saying how it went, before the next one
- * comes: a little over what its key takes to say it (`DECISION_STAYS`).
- */
-export const DOCK_STAYS = 900;
-
-/** The kinds whose card says how it went; a change's leaves only its question in the dock, nothing once it is made. */
-const SAYS_HOW: Readonly<Partial<Record<AskKind, true>>> = {
-  approval: true,
-  secret: true,
-  question: true,
-  location: true,
-  browser: true,
-  desktop: true,
-  agent: true,
-  code: true,
-};
-
-/**
- * Whether how a request went was already said over the field, so its card says nothing again once it is back in its
- * message: from when it is docked until it waits in its message itself.
- */
-export const saidAway = (before: boolean, docked: boolean, waits: boolean) => docked || (before && !waits);
-
 /** What the screen measures of a request's card: where it sits in the window (a React Native view has it). */
 export interface Measurable {
   measureInWindow(callback: (x: number, y: number, width: number, height: number) => void): void;
@@ -100,8 +76,6 @@ export class AskStore {
   private cards = new Map<string, Measurable>();
   /** The waiting requests the screen last found out of view. */
   private hidden = new Set<string>();
-  /** The waiting requests in view where the list is on its way to (`headFor`). */
-  private ahead = new Set<string>();
   /** The screen looked at least once: before that every request would look out of view. */
   private measured = false;
   private away: AwayAsk | null = null;
@@ -113,20 +87,12 @@ export class AskStore {
   private folded = false;
   private flash = 0;
   private dockListeners = new Set<() => void>();
-  /** The front request that stopped waiting and stays a moment (`stays`), where it stood. */
-  private kept: { entry: DockState["entries"][number]; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  /** The requests just taken out, for the words of the one `kept` (its message's stub). */
-  private left = new Map<string, PendingAsk>();
 
   /**
    * `docks`: the conversation draws its waiting requests over the composer (`AskDock`), so none of them is ever out of
-   * view: the line that says one is never shows. `stays`: how long the front one stays there once it stops waiting
-   * (`DOCK_STAYS`; at once by default).
+   * view: the line that says one is never shows.
    */
-  constructor(
-    private readonly docks = false,
-    private readonly stays = 0,
-  ) {}
+  constructor(private readonly docks = false) {}
 
   /** Hears when the dock's entries, its front or its fold change. */
   subscribeDock = (listener: () => void) => {
@@ -146,13 +112,13 @@ export class AskStore {
 
   /** Whether a card of these requests is drawn in the dock, so its message keeps a stub in its place. */
   docked(ids: readonly string[]): boolean {
-    return this.docks && this.dock.entries.some((e) => e.ids.some((id) => ids.includes(id)));
+    return this.docks && ids.some((id) => this.asks.has(id));
   }
 
-  /** The first of these requests that waits here, or just did, as the probes said it (its stub's words). */
+  /** The first of these requests that waits here, as the probes said it (its stub's words). */
   waitingOf(ids: readonly string[]): PendingAsk | null {
     for (const id of ids) {
-      const ask = this.asks.get(id) ?? this.left.get(id);
+      const ask = this.asks.get(id);
       if (ask) return ask;
     }
     return null;
@@ -186,8 +152,7 @@ export class AskStore {
     this.publishDock();
   }
 
-  /** `leaves`: the one that was kept a moment goes now. */
-  private publishDock(leaves = false) {
+  private publishDock() {
     if (!this.docks && !this.elsewhere.length && !this.dock.entries.length) return;
     const byMessage = new Map<string, { order: number; ids: string[] }>();
     if (this.docks) {
@@ -206,7 +171,6 @@ export class AskStore {
       if (!byMessage.has(messageId) && !this.settled.has(id)) entries.push({ messageId, ids: [id] });
     }
     const before = this.dock;
-    this.keepFront(before, entries, leaves);
     // A new message asks: the dock opens to show it. The one in front was answered: the one after it comes forward.
     if (entries.some((e) => !before.entries.some((b) => b.messageId === e.messageId && b.ids[0] === e.ids[0])))
       this.folded = false;
@@ -231,38 +195,6 @@ export class AskStore {
     if (same) return;
     this.dock = { entries, front, folded, flash: this.flash };
     for (const listener of this.dockListeners) listener();
-  }
-
-  /**
-   * The front request just stopped waiting (answered here or by someone else, run out): it stays in its place for
-   * `stays`, its card saying how it went. Folded it is not on screen to say it.
-   */
-  private keepFront(before: DockState, entries: { messageId: string; ids: readonly string[] }[], leaves: boolean) {
-    const waits = (messageId: string) => entries.some((e) => e.messageId === messageId);
-    if (this.kept && waits(this.kept.entry.messageId)) this.letGo();
-    const at = before.entries.findIndex((e) => e.messageId === before.front);
-    const entry = before.entries[at];
-    const goes = entry !== undefined && !waits(entry.messageId) && !before.folded && this.saysHow(entry.ids);
-    if (goes && this.stays > 0 && !this.kept && !leaves) {
-      const timer = setTimeout(() => {
-        this.letGo();
-        this.publishDock(true);
-      }, this.stays);
-      this.kept = { entry, at, timer };
-    }
-    if (this.kept) entries.splice(this.kept.at, 0, this.kept.entry);
-  }
-
-  /** One of another conversation is an approval: only this one's asks are known by their kind. */
-  private saysHow(ids: readonly string[]) {
-    const kinds = ids.flatMap((id) => this.left.get(id)?.kind ?? []);
-    return kinds.length === 0 || kinds.some((kind) => SAYS_HOW[kind]);
-  }
-
-  private letGo() {
-    if (this.kept) clearTimeout(this.kept.timer);
-    this.kept = null;
-    this.left.clear();
   }
 
   /** Hears when the first request out of view, or how many more, changes. */
@@ -308,21 +240,16 @@ export class AskStore {
     )
       return;
     this.asks.set(ask.id, ask);
-    this.left.delete(ask.id);
     this.update();
     this.publishDock();
     this.changed();
   }
 
   drop(id: string) {
-    const ask = this.asks.get(id);
-    if (!ask) return;
-    this.asks.delete(id);
-    if (this.stays > 0) this.left.set(id, ask);
+    if (!this.asks.delete(id)) return;
     this.hidden.delete(id);
     this.update();
     this.publishDock();
-    if (!this.kept) this.left.clear();
   }
 
   /** Answered here: gone at once, before the server's own update arrives. */
@@ -343,28 +270,12 @@ export class AskStore {
     };
   }
 
-  /**
-   * The list was sent to its end, where these requests show (`asksAtEnd`): in view from now on, whatever a look on the
-   * way finds. The line that says one is out of view goes with the touch, its room with it, and the list aims at where
-   * it will rest: it landed first, and went on down as the line left.
-   */
-  headFor(ids: Iterable<string>) {
-    this.ahead = new Set(ids);
-    this.update();
-  }
-
-  /**
-   * The screen's look: which waiting requests are out of view (their cards outside the band, or not drawn). `going`: the
-   * list is still on its way to its end; the first look at one that rests, or that the person took, has the last word.
-   */
-  setHidden(ids: Iterable<string>, going = false) {
+  /** The screen's look: which waiting requests are out of view (their cards outside the band, or not drawn). */
+  setHidden(ids: Iterable<string>) {
     const next = new Set(ids);
-    const landed = !going && this.ahead.size > 0;
-    const same =
-      this.measured && !landed && next.size === this.hidden.size && [...next].every((id) => this.hidden.has(id));
+    const same = this.measured && next.size === this.hidden.size && [...next].every((id) => this.hidden.has(id));
     this.measured = true;
     if (same) return;
-    if (landed) this.ahead.clear();
     this.hidden = next;
     this.update();
   }
@@ -377,9 +288,7 @@ export class AskStore {
     // Docked, every waiting request is in view over the composer.
     const out =
       this.measured && !this.docks
-        ? [...this.asks.values()]
-            .filter((a) => this.hidden.has(a.id) && !this.ahead.has(a.id))
-            .sort((a, b) => a.order - b.order)
+        ? [...this.asks.values()].filter((a) => this.hidden.has(a.id)).sort((a, b) => a.order - b.order)
         : [];
     const first = out[0];
     const next = first ? { ask: first, more: out.length - 1 } : null;
@@ -452,20 +361,6 @@ export function approvalMayWait(createdAt: string, now: number): boolean {
   return Number.isNaN(age) || age < APPROVAL_TTL_MS;
 }
 
-/**
- * The messages whose card holds a request that waits, by the workspace's list: an agent's later requests join the card
- * of its first, so one asked just now may stand on a message of days ago, past what its own time says.
- */
-export function cardsWaiting(
-  list: readonly Pick<Approval, "messageId" | "status" | "expiresAt">[] | undefined,
-  now: number,
-): ReadonlySet<string> {
-  const waiting = new Set<string>();
-  for (const a of list ?? [])
-    if (a.messageId && a.status === "pending" && Date.parse(a.expiresAt) > now) waiting.add(a.messageId);
-  return waiting;
-}
-
 // ── Times and the screen ─────────────────────────────────────────────────────
 
 /** The longest delay a timer takes: a time farther away is waited for in steps. */
@@ -499,31 +394,4 @@ export function cardShows(y: number, height: number, band: Band): boolean {
   if (!(height > 0)) return true;
   const shown = Math.min(y + height, band.bottom) - Math.max(y, band.top);
   return shown >= Math.min(SHOWN_MIN_PX, height);
-}
-
-/**
- * How much further down a list is than the places React Native gives for what is in it (pt). It places them by the
- * scroll it last heard of, and hears a few frames late of a list just put in its place, or sent somewhere at once: a
- * card in full view was measured far under the composer. `frame` and `content`: the top of the list and of what scrolls
- * in it, as measured; `scroll`: how far down the list itself is.
- */
-export const scrolledSince = ({ frame, content, scroll }: { frame: number; content: number; scroll: number }) =>
-  scroll - (frame - content);
-
-/** The most that stands under the last message besides the dock: who works here, a line or two (pt). */
-const LINE_UNDER_LAST = 64;
-
-/**
- * Which waiting requests show once the list rests at its end: a card ends its message, so what comes after the message
- * must leave enough of it in the room rows show in. `bottomOf`: where a message ends in the list, null while the list
- * has not measured it (nothing is said of that one: the look at the landed list says it).
- */
-export function asksAtEnd(
-  asks: readonly Pick<PendingAsk, "id" | "messageId">[],
-  { bottomOf, end, room }: { bottomOf: (messageId: string) => number | null; end: number; room: number },
-): string[] {
-  return asks.flatMap(({ id, messageId }) => {
-    const bottom = bottomOf(messageId);
-    return bottom !== null && end - bottom + LINE_UNDER_LAST + SHOWN_MIN_PX <= room ? [id] : [];
-  });
 }

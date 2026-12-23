@@ -45,6 +45,7 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
+import { successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { ApprovalDecision } from "./ApprovalDecision";
 import {
@@ -62,7 +63,6 @@ import {
   ApprovalPreview,
   ApprovalWarningLine,
   approvalHeadline,
-  decisionHaptic,
   hasApprovalPreview,
   promptRefusal,
   useApprovalWhere,
@@ -221,8 +221,7 @@ function Request({
   const trigger = useApprovalTrigger(orgId, a.id, Boolean(a.runId)).data;
 
   /** `withAlways`: "Always approve", this one and the agent's next ones of its kind; `why`: a refusal's reason. */
-  const done = (decision: "approve" | "refuse", withAlways = false, why = reason) => {
-    decisionHaptic(decision);
+  const done = (decision: "approve" | "refuse", withAlways = false, why = reason) =>
     decide.mutate(
       {
         id: a.id,
@@ -232,6 +231,7 @@ function Request({
       },
       {
         onSuccess: () => {
+          successHaptic();
           toast({
             ...(withAlways
               ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
@@ -251,7 +251,6 @@ function Request({
         onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
       },
     );
-  };
 
   // Refuse: the system's alert where it takes the reason (iOS), else the field in the sheet.
   const askRefusal = () => {

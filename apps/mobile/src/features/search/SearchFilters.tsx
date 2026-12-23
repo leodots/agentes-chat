@@ -25,6 +25,7 @@ import {
   EmptyState,
   Filters,
   Refreshing,
+  SCREEN_X,
   SectionHeader,
   SideScroll,
   SkeletonList,
@@ -32,7 +33,6 @@ import {
   TOKEN_GAP,
   Token,
   useReducedMotion,
-  useRowSize,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Face } from "../shared/Face";
@@ -56,15 +56,11 @@ const CHIP_OUT = FadeOut.duration(120);
  */
 export function FilterChips({ chips, onRemove }: { chips: SearchChip[]; onRemove: (chip: SearchChip) => void }) {
   const { t, i18n } = useTranslation();
-  const { side } = useRowSize();
   const reduced = useReducedMotion();
   const motion = reduced ? {} : { exiting: CHIP_OUT, layout: LinearTransition.duration(200) };
   return (
     <LayoutAnimationConfig skipEntering skipExiting>
-      <SideScroll
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.chips, { paddingHorizontal: side }]}
-      >
+      <SideScroll keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
         {chips.map((chip) => {
           const label = searchChipLabel(t, i18n.language, chip);
           const remove = () => onRemove(chip);
@@ -96,7 +92,6 @@ export function RecentSearches({
   onClear: () => void;
 }) {
   const { t } = useTranslation();
-  const { side } = useRowSize();
   if (recent.length === 0) return null;
   return (
     <View>
@@ -104,7 +99,7 @@ export function RecentSearches({
         title={t("mobile.find.recent")}
         action={{ label: t("searchPage.clearRecent"), onPress: onClear, chevron: false }}
       />
-      <View style={{ paddingHorizontal: side }}>
+      <View style={styles.list}>
         <ActionList
           items={recent.map((r) => ({ key: r, icon: "clock", label: r, oneLine: true, onPress: () => onPick(r) }))}
         />
@@ -189,7 +184,6 @@ export function OperatorPicker({
   onPick: (chip: SearchChip, rest: string) => void;
 }) {
   const { t } = useTranslation();
-  const { side } = useRowSize();
   const typing = typingOperator(text, words);
   if (!typing) return null;
   const rest = text.slice(0, typing.start);
@@ -241,11 +235,11 @@ export function OperatorPicker({
     <View>
       <SectionHeader title={t(`searchPage.option.${op}`)} />
       {items.length > 0 ? (
-        <View style={{ paddingHorizontal: side }}>
+        <View style={styles.list}>
           <ActionList items={items} />
         </View>
       ) : (
-        <Text tone="faint" style={[styles.hint, { paddingHorizontal: side }]}>
+        <Text tone="faint" style={styles.hint}>
           {op === "in"
             ? t("searchPage.noPlace")
             : op === "from" || op === "mentions"
@@ -283,7 +277,6 @@ export function FilteredResults({
   onPick?: (hit: SearchHit) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { side } = useRowSize();
   const filters = searchFilterInput(chips, sort);
   const hits = useSearchHits(useOrgId(), text, ["message"], filters);
   const list = hits.data ?? [];
@@ -319,7 +312,7 @@ export function FilteredResults({
       />
       <View style={styles.res}>
         {!empty ? (
-          <View style={[styles.bar, { paddingHorizontal: side }]}>
+          <View style={styles.bar}>
             <Text tone="faint" accessibilityRole="text">
               {hits.isPlaceholderData
                 ? ""
@@ -345,11 +338,7 @@ export function FilteredResults({
         {hits.isLoading ? <SkeletonList rows={3} /> : null}
         {hits.isError && !hits.data ? <LoadFailed onRetry={() => void hits.refetch()} /> : null}
         <Refreshing busy={hits.isPlaceholderData} label={t("common.loading")}>
-          <View
-            collapsable={false}
-            pointerEvents={hits.isPlaceholderData ? "none" : "auto"}
-            aria-hidden={hits.isPlaceholderData}
-          >
+          <View pointerEvents={hits.isPlaceholderData ? "none" : "auto"} aria-hidden={hits.isPlaceholderData}>
             {groupHitsByPlace(list).map((g) => (
               <ResultGroup
                 key={g.key}
@@ -374,9 +363,17 @@ export function FilteredResults({
 }
 
 const styles = StyleSheet.create({
-  chips: { gap: TOKEN_GAP, paddingBottom: 8 },
+  chips: { gap: TOKEN_GAP, paddingHorizontal: SCREEN_X, paddingBottom: 8 },
   // The operator's empty state, at the headers' text column.
-  hint: { paddingTop: 8, paddingBottom: 6 },
+  hint: { paddingHorizontal: SCREEN_X, paddingTop: 8, paddingBottom: 6 },
   res: { paddingTop: 2 },
-  bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 8 },
+  list: { paddingHorizontal: SCREEN_X },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: SCREEN_X,
+    paddingTop: 8,
+  },
 });
